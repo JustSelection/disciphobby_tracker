@@ -38,7 +38,6 @@ class _CategoryScreenState extends State<CategoryScreen> {
       backgroundColor: Colors.transparent,
       builder: (_) => AddObjectDialog(categoryId: widget.category.id),
     );
-    // Stream автоматически обновит данные при создании, проверка результата не нужна
   }
 
   Future<void> _editCategory() async {
@@ -82,11 +81,16 @@ class _CategoryScreenState extends State<CategoryScreen> {
 
         final allObjects = snapshot.data ?? [];
 
-        // Вспомогательная функция для фильтрации и сортировки (как в оригинале)
+        // Вспомогательная функция для фильтрации и сортировки.
+        // queued — FIFO: старые сверху, новые в конце.
+        // Остальные статусы — DESC: новые сверху (как раньше).
         List<HobbyObject> getByStatus(HobbyObjectStatus status) {
           final list = allObjects.where((o) => o.status == status).toList();
           if (status == HobbyObjectStatus.completed) {
-            list.sort((a, b) => (b.endDate ?? DateTime(0)).compareTo(a.endDate ?? DateTime(0)));
+            list.sort((a, b) =>
+                (b.endDate ?? DateTime(0)).compareTo(a.endDate ?? DateTime(0)));
+          } else if (status == HobbyObjectStatus.queued) {
+            list.sort((a, b) => a.createdAt.compareTo(b.createdAt));
           } else {
             list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
           }
@@ -120,7 +124,6 @@ class _CategoryScreenState extends State<CategoryScreen> {
           ),
           body: RefreshIndicator(
             onRefresh: () async {
-              // Stream обновляется автоматически, задержка только для UX индикатора свайпа
               await Future.delayed(const Duration(milliseconds: 300));
             },
             child: CustomScrollView(
@@ -137,14 +140,14 @@ class _CategoryScreenState extends State<CategoryScreen> {
                         activeObject: active.isEmpty ? null : active.first,
                         completedCount: completed.length,
                         categoryId: widget.category.id,
-                        onObjectChanged: () {}, // Stream гарантирует обновление
+                        onObjectChanged: () {},
                       ),
                       const SizedBox(height: 16),
                       QueueListWidget(queuedObjects: queued, categoryId: widget.category.id, onObjectChanged: () {}, onAddObject: _showAddObjectDialog),
                       const SizedBox(height: 16),
                       CompletedPreviewWidget(
-                        completedObjects: completed, 
-                        categoryId: widget.category.id, 
+                        completedObjects: completed,
+                        categoryId: widget.category.id,
                         categoryName: widget.category.name,
                       ),
                       const SizedBox(height: 32),

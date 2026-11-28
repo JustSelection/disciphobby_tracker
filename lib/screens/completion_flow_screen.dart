@@ -43,6 +43,11 @@ class _CompletionFlowScreenState extends State<CompletionFlowScreen> {
     final queued = await objRepo.getObjectsByStatus(widget.object.categoryId, HobbyObjectStatus.queued);
     final deferredList = await objRepo.getObjectsByStatus(widget.object.categoryId, HobbyObjectStatus.deferred);
 
+    // Согласуем порядок с экраном категории: очередь — FIFO (старые сверху,
+    // новые в конце). Репозиторий отдаёт DESC; локальная сортировка не
+    // затрагивает данные и не влияет на backup_service.
+    queued.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
     if (mounted) {
       setState(() {
         _notes = notes;
@@ -63,36 +68,29 @@ class _CompletionFlowScreenState extends State<CompletionFlowScreen> {
     setState(() => _currentStep--);
   }
 
-  // ✅ ИСПРАВЛЕНО: ЗАКРЫВАЕМ последний открытый период, а не добавляем новый
   Future<void> _finishAndRate() async {
     if (_rating == null) return;
     HapticFeedback.mediumImpact();
-    
+
     final now = DateTime.now();
-    
-    // 1. Получаем текущую историю периодов
+
     final periods = ActivePeriodHelper.parse(widget.object.activePeriods);
-    
-    // 2. ✅ НАХОДИМ последний открытый период (end == null) и закрываем его
+
     bool foundOpenPeriod = false;
     for (int i = periods.length - 1; i >= 0; i--) {
       if (periods[i].end == null) {
-        // Закрываем этот период текущим временем
         periods[i] = ActivePeriod(start: periods[i].start, end: now);
         foundOpenPeriod = true;
         break;
       }
     }
-    
-    // 3. Если открытых периодов не нашли (старые данные), создаем новый от startDate
+
     if (!foundOpenPeriod && widget.object.startDate != null) {
       periods.add(ActivePeriod(start: widget.object.startDate!, end: now));
     }
-    
-    // 4. Преобразуем обратно в JSON
+
     final newPeriodsJson = ActivePeriodHelper.toJson(periods);
 
-    // 5. Обновляем объект в БД
     await (db.update(db.hobbyObjects)..where((t) => t.id.equals(widget.object.id))).write(
       HobbyObjectsCompanion(
         status: drift.Value(HobbyObjectStatus.completed),
@@ -103,7 +101,7 @@ class _CompletionFlowScreenState extends State<CompletionFlowScreen> {
         updatedAt: drift.Value(now),
       ),
     );
-    
+
     if (mounted) setState(() => _currentStep = 3);
   }
 
@@ -128,12 +126,12 @@ class _CompletionFlowScreenState extends State<CompletionFlowScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    
+
     return Scaffold(
       appBar: AppBar(
         title: Text('${widget.object.emoji} ${widget.object.name}'),
-        leading: _currentStep > 1 && _currentStep < 3 
-            ? IconButton(icon: const Icon(Icons.arrow_back), onPressed: _prevStep) 
+        leading: _currentStep > 1 && _currentStep < 3
+            ? IconButton(icon: const Icon(Icons.arrow_back), onPressed: _prevStep)
             : null,
       ),
       body: IndexedStack(
@@ -156,8 +154,8 @@ class _CompletionFlowScreenState extends State<CompletionFlowScreen> {
             queuedObjects: _queuedObjects,
             deferredObject: _deferredObject,
             onObjectSelected: _activateNextObject,
-            onAddNewObject: _closeAndRefresh, 
-            onLeaveEmpty: _closeAndRefresh,   
+            onAddNewObject: _closeAndRefresh,
+            onLeaveEmpty: _closeAndRefresh,
           ),
         ],
       ),
