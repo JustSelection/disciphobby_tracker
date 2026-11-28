@@ -167,8 +167,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                           const SizedBox(height: 16),
                           DeferredSlotWidget(
                             deferredObjects: deferred,
-                            activeObject:
-                                active.isEmpty ? null : active.first,
+                            activeObjects: active,
                             completedCount: completed.length,
                             categoryId: widget.category.id,
                             onObjectChanged: () {},

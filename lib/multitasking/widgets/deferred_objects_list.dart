@@ -12,22 +12,23 @@ import '../../widgets/deferred_locked_widget.dart';
 /// Порог разблокировки (kDeferredUnlockThreshold) сохраняется: пока
 /// completedCount < порог — показываем DeferredLockedWidget.
 ///
-/// Колбэк onTapObject(HobbyObject) — вызывается при тапе по карточке.
-/// Внутри вызывающий покажет меню (buildDeferredObjectMenuContent) и
-/// выполнит действие — как в _showDeferredObjectMenu старого слота.
+/// onTapObject(HobbyObject) — вызывается при тапе по карточке.
 ///
-/// Пока никем не импортируется; подключение — на шаге K
-/// (deferred_slot_widget).
+/// onDeferActive (опциональный) — кнопка «Отложить активный» внизу списка.
+/// Если null — кнопки нет. Показывается и при непустом списке отложенных
+/// (L.2b-2: закрывает невозможность отложить второй объект).
 class DeferredObjectsList extends StatelessWidget {
   final List<HobbyObject> deferredObjects;
   final int completedCount;
   final void Function(HobbyObject object) onTapObject;
+  final VoidCallback? onDeferActive;
 
   const DeferredObjectsList({
     super.key,
     required this.deferredObjects,
     required this.completedCount,
     required this.onTapObject,
+    this.onDeferActive,
   });
 
   @override
@@ -37,38 +38,49 @@ class DeferredObjectsList extends StatelessWidget {
       return DeferredLockedWidget(completedCount: completedCount);
     }
 
-    if (deferredObjects.isEmpty) {
-      // Пустое состояние в многозадачности: показываем заглушку без
-      // кнопки «Отложить» (кнопка «Отложить» — на каждой карточке
-      // активного объекта в старом слоте; здесь же просто пусто).
-      // Внешний код (deferred_slot_widget) сам решит, показывать ли
-      // DeferredEmptyUnlockedWidget, если нужно.
+    final theme = Theme.of(context);
+    final hasObjects = deferredObjects.isNotEmpty;
+
+    // Пустой список и нет кнопки — ничего (внешний код сам решит, что показать).
+    if (!hasObjects && onDeferActive == null) {
       return const SizedBox.shrink();
     }
 
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8, left: 4),
-          child: Text(
-            'Отложенные (${deferredObjects.length})',
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: theme.colorScheme.outline,
+        if (hasObjects) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8, left: 4),
+            child: Text(
+              'Отложенные (${deferredObjects.length})',
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.outline,
+              ),
             ),
           ),
-        ),
-        ...deferredObjects.map(
-          (obj) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: DeferredFilledWidget(
-              key: ValueKey('deferred_${obj.id}'),
-              deferredObject: obj,
-              onTap: () => onTapObject(obj),
+          ...deferredObjects.map(
+            (obj) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: DeferredFilledWidget(
+                key: ValueKey('deferred_${obj.id}'),
+                deferredObject: obj,
+                onTap: () => onTapObject(obj),
+              ),
             ),
           ),
-        ),
+        ],
+        if (onDeferActive != null) ...[
+          const SizedBox(height: 4),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: onDeferActive,
+              icon: const Icon(Icons.pause_circle_outline),
+              label: const Text('Отложить активный'),
+            ),
+          ),
+        ],
       ],
     );
   }
