@@ -13,6 +13,10 @@ class QueueCardWidget extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback onDataChanged;
 
+  /// Кастомный drag-handle (например, обёртка из QueueDragDropItem).
+  /// Если null — рисуется стандартная иконка Icons.drag_handle.
+  final Widget? dragHandle;
+
   const QueueCardWidget({
     super.key,
     required this.object,
@@ -22,6 +26,7 @@ class QueueCardWidget extends StatelessWidget {
     required this.onMoveDown,
     required this.onDelete,
     required this.onDataChanged,
+    this.dragHandle,
   });
 
   void _showInfoPopup(BuildContext context) {
@@ -66,7 +71,6 @@ class QueueCardWidget extends StatelessWidget {
             const SizedBox(height: 8),
             Container(width: 40, height: 4, decoration: BoxDecoration(color: Theme.of(ctx).colorScheme.outlineVariant, borderRadius: BorderRadius.circular(2))),
             const SizedBox(height: 16),
-            // ✅ Вызов вынесенного диалога
             ListTile(
               leading: const Icon(Icons.edit, color: Colors.blue),
               title: const Text('Редактировать', style: TextStyle(color: Colors.blue, fontWeight: FontWeight.w600)),
@@ -148,7 +152,7 @@ class QueueCardWidget extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            Icon(Icons.drag_handle, color: theme.colorScheme.outline, size: 20),
+            dragHandle ?? Icon(Icons.drag_handle, color: theme.colorScheme.outline, size: 20),
           ],
         ),
       ),

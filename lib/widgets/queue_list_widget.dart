@@ -6,6 +6,7 @@ import '../database/app_database.dart';
 import '../main.dart';
 import '../repositories/hobby_object_repository.dart';
 import 'queue_card_widget.dart';
+import 'queue_drag_drop_item.dart';
 
 /// Блок очереди объектов категории (Сцена 3).
 /// Содержит заголовок, список карточек и кнопку добавления.
@@ -132,15 +133,31 @@ class QueueListWidget extends StatelessWidget {
         else
           ...List.generate(queuedObjects.length, (index) {
             final obj = queuedObjects[index];
-            return QueueCardWidget(
-              object: obj,
+            return QueueDragDropItem(
               index: index,
-              totalItems: queuedObjects.length,
-              onMoveUp: () => _moveUp(index),
-              onMoveDown: () => _moveDown(index),
-              onDelete: () => _deleteObject(obj.id),
-              // ✅ ДОБАВЛЕНО: Передаем колбэк для обновления списка после редактирования
-              onDataChanged: onObjectChanged,
+              onMoveUp: (src) => _moveUp(src),
+              onMoveDown: (src) => _moveDown(src),
+              // Статичная копия карточки для «летящего» feedback под курсором.
+              feedback: QueueCardWidget(
+                object: obj,
+                index: index,
+                totalItems: queuedObjects.length,
+                onMoveUp: () {},
+                onMoveDown: () {},
+                onDelete: () {},
+                onDataChanged: onObjectChanged,
+              ),
+              // Полноценная карточка с drag-handle внутри DragTarget.
+              cardBuilder: (handle) => QueueCardWidget(
+                object: obj,
+                index: index,
+                totalItems: queuedObjects.length,
+                onMoveUp: () => _moveUp(index),
+                onMoveDown: () => _moveDown(index),
+                onDelete: () => _deleteObject(obj.id),
+                onDataChanged: onObjectChanged,
+                dragHandle: handle,
+              ),
             );
           }),
 
