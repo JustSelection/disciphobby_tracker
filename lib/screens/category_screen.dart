@@ -2,17 +2,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../database/app_database.dart';
+import '../multitasking/services/multitasking_service.dart';
 import '../repositories/hobby_object_repository.dart';
 import '../services/export_service.dart';
-import '../widgets/active_object_block.dart';
-import '../widgets/deferred_slot_widget.dart';
-import '../widgets/queue_list_widget.dart';
-import '../widgets/completed_preview_widget.dart';
 import '../widgets/add_object_dialog.dart';
+import '../widgets/category_app_bar.dart';
+import '../widgets/category_body_sliver.dart';
 import '../widgets/edit_category_dialog.dart';
 import '../main.dart';
 
 /// Экран категории — центр управления хобби (Сцена 3).
+///
+/// Рефакторинг: AppBar и тело (SliverList) вынесены в отдельные модули:
+///   - category_app_bar.dart (CategoryAppBar);
+///   - category_body_sliver.dart (CategoryBodySliver).
 class CategoryScreen extends StatefulWidget {
   final Category category;
   const CategoryScreen({super.key, required this.category});
@@ -102,67 +105,43 @@ class _CategoryScreenState extends State<CategoryScreen> {
         final deferred = getByStatus(HobbyObjectStatus.deferred);
         final completed = getByStatus(HobbyObjectStatus.completed);
 
-        return Scaffold(
-          appBar: AppBar(
-            title: Row(
-              children: [
-                Hero(tag: 'category_emoji_${widget.category.id}', child: Text(widget.category.emoji, style: const TextStyle(fontSize: 32))),
-                const SizedBox(width: 12),
-                Hero(
-                  tag: 'category_name_${widget.category.id}',
-                  child: Material(
-                    color: Colors.transparent,
-                    child: Text(widget.category.name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-                  ),
+        // ✅ Оборачиваем в ValueListenableBuilder, чтобы переключение режима
+        // «Многозадачность» сразу перестраивало экран (без перезапуска).
+        return ValueListenableBuilder<bool>(
+          valueListenable: MultitaskingService.enabled,
+          builder: (context, isMultitasking, _) {
+            return Scaffold(
+              appBar: CategoryAppBar(
+                category: widget.category,
+                onEdit: _editCategory,
+                onExport: () => _exportCategory(allObjects),
+              ),
+              body: RefreshIndicator(
+                onRefresh: () async {
+                  await Future.delayed(const Duration(milliseconds: 300));
+                },
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    CategoryBodySliver(
+                      category: widget.category,
+                      active: active,
+                      queued: queued,
+                      deferred: deferred,
+                      completed: completed,
+                      onAddObject: _showAddObjectDialog,
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            actions: [
-              IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Редактировать', onPressed: _editCategory),
-              IconButton(icon: const Icon(Icons.file_download_outlined), tooltip: 'Экспорт', onPressed: () => _exportCategory(allObjects)),
-            ],
-          ),
-          body: RefreshIndicator(
-            onRefresh: () async {
-              await Future.delayed(const Duration(milliseconds: 300));
-            },
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.all(16),
-                  sliver: SliverList(
-                    delegate: SliverChildListDelegate([
-                      ActiveObjectBlock(activeObjects: active, categoryId: widget.category.id, onObjectChanged: () {}),
-                      const SizedBox(height: 16),
-                      DeferredSlotWidget(
-                        deferredObject: deferred.isEmpty ? null : deferred.first,
-                        activeObject: active.isEmpty ? null : active.first,
-                        completedCount: completed.length,
-                        categoryId: widget.category.id,
-                        onObjectChanged: () {},
-                      ),
-                      const SizedBox(height: 16),
-                      QueueListWidget(queuedObjects: queued, categoryId: widget.category.id, onObjectChanged: () {}, onAddObject: _showAddObjectDialog),
-                      const SizedBox(height: 16),
-                      CompletedPreviewWidget(
-                        completedObjects: completed,
-                        categoryId: widget.category.id,
-                        categoryName: widget.category.name,
-                      ),
-                      const SizedBox(height: 32),
-                    ]),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          floatingActionButton: FloatingActionButton.extended(
-            heroTag: 'add_object_fab_${widget.category.id}',
-            onPressed: _showAddObjectDialog,
-            icon: const Icon(Icons.add),
-            label: const Text('В очередь'),
-          ),
+              ),
+              floatingActionButton: FloatingActionButton.extended(
+                heroTag: 'add_object_fab_${widget.category.id}',
+                onPressed: _showAddObjectDialog,
+                icon: const Icon(Icons.add),
+                label: const Text('В очередь'),
+              ),
+            );
+          },
         );
       },
     );

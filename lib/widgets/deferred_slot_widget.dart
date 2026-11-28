@@ -4,24 +4,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../database/app_database.dart';
 import '../main.dart';
+import '../multitasking/services/multitasking_service.dart';
+import '../multitasking/utils/defer_active_picker.dart';
+import '../multitasking/widgets/deferred_objects_list.dart';
 import '../utils/active_period_helper.dart';
 import 'deferred_locked_widget.dart';
 import 'deferred_filled_widget.dart';
 import 'deferred_empty_unlocked_widget.dart';
 import 'deferred_menus.dart';
 
-/// Обёртка слота отложенного объекта (Сцена 3).
+/// Обёртка слота отложенных объектов (Сцена 3).
 class DeferredSlotWidget extends StatefulWidget {
-  final HobbyObject? deferredObject;
-  final HobbyObject? activeObject;
+  final List<HobbyObject> deferredObjects;
+  final List<HobbyObject> activeObjects;
   final int completedCount;
   final int categoryId;
   final VoidCallback onObjectChanged;
 
   const DeferredSlotWidget({
     super.key,
-    required this.deferredObject,
-    required this.activeObject,
+    required this.deferredObjects,
+    required this.activeObjects,
     required this.completedCount,
     required this.categoryId,
     required this.onObjectChanged,
@@ -32,15 +35,14 @@ class DeferredSlotWidget extends StatefulWidget {
 }
 
 class _DeferredSlotWidgetState extends State<DeferredSlotWidget> {
-  // ✅ Сохраняем активный период в историю перед переходом в отложенные
-  Future<void> _moveActiveToDeferred() async {
-    if (widget.activeObject == null) return;
+  Future<void> _moveActiveToDeferred([HobbyObject? explicitObject]) async {
+    final obj = explicitObject ??
+        (widget.activeObjects.isEmpty ? null : widget.activeObjects.first);
+    if (obj == null) return;
     HapticFeedback.mediumImpact();
 
     final now = DateTime.now();
-    final obj = widget.activeObject!;
-    
-    // 1. Сохраняем завершившийся активный период в историю
+
     String? updatedPeriodsJson = obj.activePeriods;
     if (obj.startDate != null) {
       final periods = ActivePeriodHelper.parse(obj.activePeriods);
@@ -48,21 +50,19 @@ class _DeferredSlotWidgetState extends State<DeferredSlotWidget> {
       updatedPeriodsJson = ActivePeriodHelper.toJson(periods);
     }
 
-    // 2. Обновляем статус, устанавливаем новую startDate для таймера отложенных 
-    // и сохраняем обновленную историю периодов
     await (db.update(db.hobbyObjects)..where((t) => t.id.equals(obj.id))).write(
       HobbyObjectsCompanion(
         status: drift.Value(HobbyObjectStatus.deferred),
-        startDate: drift.Value(now), // Таймер отложенных (142 дня) начинается с этого момента
+        startDate: drift.Value(now),
         activePeriods: drift.Value(updatedPeriodsJson),
         updatedAt: drift.Value(now),
       ),
     );
-    
+
     if (mounted) widget.onObjectChanged();
   }
 
-  void _showDeferredObjectMenu() {
+  void _showDeferredObjectMenu(HobbyObject object) {
     HapticFeedback.selectionClick();
     showModalBottomSheet(
       context: context,
@@ -71,35 +71,57 @@ class _DeferredSlotWidgetState extends State<DeferredSlotWidget> {
       ),
       builder: (ctx) => buildDeferredObjectMenuContent(
         context: ctx,
-        objectName: widget.deferredObject!.name,
+        objectName: object.name,
         onMakeActive: () async {
           Navigator.of(ctx).pop();
+
+          // ✅ ЗАЩИТА: в стандартном режиме только один активный.
+          // Если active уже есть — возврат из deferred запрещён.
+          if (!MultitaskingService.isEnabled &&
+              widget.activeObjects.isNotEmpty) {
+            HapticFeedback.mediumImpact();
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'В стандартном режиме может быть только один активный '
+                    'объект. Завершите текущий или включите многозадачность.',
+                  ),
+                  behavior: SnackBarBehavior.floating,
+                  duration: Duration(seconds: 3),
+                ),
+              );
+            }
+            return;
+          }
+
           HapticFeedback.mediumImpact();
-          
+
           final now = DateTime.now();
-          final deferredObj = widget.deferredObject!;
-          
-          // ✅ ДОБАВЛЯЕМ новый активный период в историю (с start = now, end = null)
-          final periods = ActivePeriodHelper.parse(deferredObj.activePeriods);
+
+          final periods = ActivePeriodHelper.parse(object.activePeriods);
           periods.add(ActivePeriod(start: now, end: null));
           final updatedPeriodsJson = ActivePeriodHelper.toJson(periods);
-          
-          // ✅ НЕ МЕНЯЕМ startDate — сохраняем оригинальную дату первой активации
-          await (db.update(db.hobbyObjects)..where((t) => t.id.equals(deferredObj.id))).write(
+
+          await (db.update(db.hobbyObjects)..where((t) => t.id.equals(object.id))).write(
             HobbyObjectsCompanion(
               status: drift.Value(HobbyObjectStatus.active),
-              // startDate оставляем как есть (оригинальная дата)
               activePeriods: drift.Value(updatedPeriodsJson),
               updatedAt: drift.Value(now),
             ),
           );
-          
+
           if (mounted) {
+            // ✅ Уведомление: сначала обновляем UI, потом показываем snackbar
+            // (2 секунды, с очисткой предыдущих — чтобы его не перетёрло).
             widget.onObjectChanged();
-            ScaffoldMessenger.of(context).showSnackBar(
+            final messenger = ScaffoldMessenger.of(context);
+            messenger.clearSnackBars();
+            messenger.showSnackBar(
               const SnackBar(
-                content: Text('Объект перемещен в активные'), 
-                duration: Duration(seconds: 1),
+                content: Text('Объект перемещён в активные'),
+                behavior: SnackBarBehavior.floating,
+                duration: Duration(seconds: 2),
               ),
             );
           }
@@ -109,6 +131,7 @@ class _DeferredSlotWidgetState extends State<DeferredSlotWidget> {
   }
 
   void _showDeferMenu() {
+    if (widget.activeObjects.isEmpty) return;
     HapticFeedback.selectionClick();
     showModalBottomSheet(
       context: context,
@@ -117,26 +140,50 @@ class _DeferredSlotWidgetState extends State<DeferredSlotWidget> {
       ),
       builder: (ctx) => buildDeferActiveObjectMenuContent(
         context: ctx,
-        activeObjectName: widget.activeObject!.name,
+        activeObjectName: widget.activeObjects.first.name,
         onConfirmDefer: _moveActiveToDeferred,
       ),
     );
   }
 
+  Future<void> _onDeferActivePressed() async {
+    final chosen = await showDeferActivePicker(context, widget.activeObjects);
+    if (chosen == null) return;
+    await _moveActiveToDeferred(chosen);
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (widget.completedCount < kDeferredUnlockThreshold) {
-      return DeferredLockedWidget(completedCount: widget.completedCount);
-    }
-    if (widget.deferredObject != null) {
-      return DeferredFilledWidget(
-        deferredObject: widget.deferredObject!, 
-        onTap: _showDeferredObjectMenu,
-      );
-    }
-    return DeferredEmptyUnlockedWidget(
-      onTap: widget.activeObject != null ? _showDeferMenu : null,
-      isActiveAvailable: widget.activeObject != null,
+    return ValueListenableBuilder<bool>(
+      valueListenable: MultitaskingService.enabled,
+      builder: (context, isMultitasking, _) {
+        if (widget.completedCount < kDeferredUnlockThreshold) {
+          return DeferredLockedWidget(completedCount: widget.completedCount);
+        }
+
+        if (isMultitasking) {
+          return DeferredObjectsList(
+            deferredObjects: widget.deferredObjects,
+            completedCount: widget.completedCount,
+            onTapObject: _showDeferredObjectMenu,
+            onDeferActive: widget.activeObjects.isEmpty
+                ? null
+                : _onDeferActivePressed,
+          );
+        }
+
+        if (widget.deferredObjects.isNotEmpty) {
+          final first = widget.deferredObjects.first;
+          return DeferredFilledWidget(
+            deferredObject: first,
+            onTap: () => _showDeferredObjectMenu(first),
+          );
+        }
+        return DeferredEmptyUnlockedWidget(
+          onTap: widget.activeObjects.isEmpty ? null : _showDeferMenu,
+          isActiveAvailable: widget.activeObjects.isNotEmpty,
+        );
+      },
     );
   }
 }
