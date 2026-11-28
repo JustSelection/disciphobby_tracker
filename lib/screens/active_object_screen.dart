@@ -5,6 +5,7 @@ import '../database/app_database.dart';
 import '../main.dart';
 import '../widgets/active_object_screen_body.dart';
 import 'active_object_screen_actions.dart';
+import 'note_delete_action.dart';
 
 class ActiveObjectScreen extends StatefulWidget {
   final HobbyObject object;
@@ -68,6 +69,14 @@ class _ActiveObjectScreenState extends State<ActiveObjectScreen> {
                   note: note,
                   onDataChanged: () {},
                 ),
+                // ✅ Свайп-удаление: непустой колбэк включает Dismissible
+                // в ActiveObjectNotesListWidget. Само удаление делает
+                // deleteNoteWithConfirm (внутри confirmDismiss Dismissible),
+                // а StreamBuilder выше перестроит список автоматически
+                // (запись уже удалена из БД).
+                onNoteDeleted: (_) {
+                  // no-op: обновление через StreamBuilder.
+                },
               ),
               floatingActionButton: FloatingActionButton.extended(
                 onPressed: () => showAddNoteDialog(

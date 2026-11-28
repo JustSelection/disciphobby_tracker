@@ -133,3 +133,57 @@ Future<void> editNote({
     if (context.mounted) onDataChanged();
   }
 }
+
+/// Удаление заметки с подтверждением (используется из Dismissible).
+///
+/// Возвращает true, если заметка действительно удалена — чтобы
+/// Dismissible корректно анимировал удаление (confirmDismiss).
+/// Если пользователь отменил или удаление упало — false (карточка
+/// возвращается на место).
+Future<bool> deleteNoteWithConfirm({
+  required BuildContext context,
+  required Note note,
+  required VoidCallback onDataChanged,
+}) async {
+  HapticFeedback.selectionClick();
+
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: const Text('Удалить заметку?'),
+      content: Text(
+        'Заметка «${note.content.length > 60 ? '${note.content.substring(0, 60)}…' : note.content}» '
+        'будет удалена без возможности восстановления.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Отмена'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Colors.red),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Удалить'),
+        ),
+      ],
+    ),
+  );
+
+  if (confirmed != true) return false;
+
+  HapticFeedback.mediumImpact();
+  final success = await (db.delete(db.notes)..where((t) => t.id.equals(note.id))).go() > 0;
+
+  if (success && context.mounted) {
+    onDataChanged();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Заметка удалена'),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+  return success;
+}

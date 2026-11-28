@@ -9,11 +9,15 @@ class ActiveObjectScreenBody extends StatelessWidget {
   final bool isLoading;
   final List<Note> notes;
   final HobbyObject object;
-  
+
   final Future<void> Function() onRefresh;
   final VoidCallback onEmojiTap;
   final VoidCallback onNameTap;
   final Function(Note) onNoteTap;
+
+  /// Колбэк удаления заметки. Если null — свайп-удаление отключено
+  /// (обратная совместимость для старых вызовов).
+  final void Function(Note note)? onNoteDeleted;
 
   const ActiveObjectScreenBody({
     super.key,
@@ -24,6 +28,7 @@ class ActiveObjectScreenBody extends StatelessWidget {
     required this.onEmojiTap,
     required this.onNameTap,
     required this.onNoteTap,
+    this.onNoteDeleted,
   });
 
   @override
@@ -34,12 +39,7 @@ class ActiveObjectScreenBody extends StatelessWidget {
 
     return RefreshIndicator(
       onRefresh: onRefresh,
-      // ✅ УБРАНО: key: const Key('refresh_indicator_key'). 
-      // Он не нужен и мог сбрасывать внутреннее состояние анимации индикатора.
       child: CustomScrollView(
-        // ✅ ИСПРАВЛЕНО: Оставляем только AlwaysScrollableScrollPhysics. 
-        // Это самая стабильная физика, которая гарантированно позволяет сделать 
-        // "pull-to-refresh" даже если контента на экране меньше высоты дисплея.
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverToBoxAdapter(
@@ -50,8 +50,11 @@ class ActiveObjectScreenBody extends StatelessWidget {
               onNameTap: onNameTap,
             ),
           ),
-          ActiveObjectNotesListWidget(notes: notes, onNoteTap: onNoteTap),
-          // ✅ Оставляем увеличенный отступ, чтобы гарантировать наличие скролла
+          ActiveObjectNotesListWidget(
+            notes: notes,
+            onNoteTap: onNoteTap,
+            onNoteDeleted: onNoteDeleted,
+          ),
           const SliverToBoxAdapter(child: SizedBox(height: 150)),
         ],
       ),
