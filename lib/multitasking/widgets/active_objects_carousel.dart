@@ -14,10 +14,17 @@ import '../../widgets/active_object_filled_block.dart';
 ///
 /// Колбэки принимают объект, чтобы вызывающий не зависел от индекса
 /// (после смены карусели индексы могут пересчитаться).
+///
+/// onAddActive — необязательный колбэк «+ Добавить активный».
+/// Если null — кнопка не показывается (обратная совместимость).
 class ActiveObjectsCarousel extends StatefulWidget {
   final List<HobbyObject> activeObjects;
   final void Function(HobbyObject object) onTapObject;
   final void Function(HobbyObject object) onFinishObject;
+
+  /// Колбэк «+ Добавить активный» (из очереди).
+  /// Если null — кнопка не отображается.
+  final VoidCallback? onAddActive;
 
   /// Доля ширины экрана на одну страницу. 0.88 — видны края соседних
   /// блоков, пользователь сам понимает, что можно свайпать.
@@ -28,6 +35,7 @@ class ActiveObjectsCarousel extends StatefulWidget {
     required this.activeObjects,
     required this.onTapObject,
     required this.onFinishObject,
+    this.onAddActive,
     this.viewportFraction = 0.88,
   });
 
@@ -73,6 +81,7 @@ class _ActiveObjectsCarouselState extends State<ActiveObjectsCarousel> {
     }
 
     final count = widget.activeObjects.length;
+    final theme = Theme.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -110,7 +119,6 @@ class _ActiveObjectsCarouselState extends State<ActiveObjectsCarousel> {
               mainAxisSize: MainAxisSize.min,
               children: List.generate(count, (i) {
                 final isActive = i == _currentIndex;
-                final theme = Theme.of(context);
                 return AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
                   margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -124,6 +132,20 @@ class _ActiveObjectsCarouselState extends State<ActiveObjectsCarousel> {
                   ),
                 );
               }),
+            ),
+          ),
+        ],
+        if (widget.onAddActive != null) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                // Haptic делает вызывающий (active_object_block).
+                widget.onAddActive!();
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('Добавить активный объект'),
             ),
           ),
         ],

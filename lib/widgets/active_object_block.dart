@@ -108,6 +108,7 @@ class ActiveObjectBlock extends StatelessWidget {
       onTapObject: (object) => _onTapObject(context, object),
       onFinishObject: (object) => _onFinishObject(context, object),
       onChooseFromQueue: () => _onChooseFromQueue(context),
+      onAddActive: () => _onChooseFromQueue(context),
     );
   }
 }

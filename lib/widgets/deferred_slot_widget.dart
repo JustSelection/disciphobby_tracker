@@ -12,9 +12,13 @@ import 'deferred_filled_widget.dart';
 import 'deferred_empty_unlocked_widget.dart';
 import 'deferred_menus.dart';
 
-/// Обёртка слота отложенного объекта (Сцена 3).
+/// Обёртка слота отложенных объектов (Сцена 3).
+///
+/// Шаг L.2a: принимает СПИСОК отложенных.
+///   - MultitaskingService.isEnabled == true → DeferredObjectsList со всеми N;
+///   - isEnabled == false → только первый (старое поведение «1 deferred»).
 class DeferredSlotWidget extends StatefulWidget {
-  final HobbyObject? deferredObject;
+  final List<HobbyObject> deferredObjects;
   final HobbyObject? activeObject;
   final int completedCount;
   final int categoryId;
@@ -22,7 +26,7 @@ class DeferredSlotWidget extends StatefulWidget {
 
   const DeferredSlotWidget({
     super.key,
-    required this.deferredObject,
+    required this.deferredObjects,
     required this.activeObject,
     required this.completedCount,
     required this.categoryId,
@@ -67,7 +71,7 @@ class _DeferredSlotWidgetState extends State<DeferredSlotWidget> {
   }
 
   // ✅ Принимает объект: в многозадачности из DeferredObjectsList приходит
-  // конкретный; в старом режиме — widget.deferredObject! (поведение то же).
+  // конкретный; в старом режиме — widget.deferredObjects.first.
   void _showDeferredObjectMenu(HobbyObject object) {
     HapticFeedback.selectionClick();
     showModalBottomSheet(
@@ -136,22 +140,22 @@ class _DeferredSlotWidgetState extends State<DeferredSlotWidget> {
           return DeferredLockedWidget(completedCount: widget.completedCount);
         }
 
-        // Многозадачность: список отложенных. Пока category_screen передаёт
-        // один deferredObject — показываем список из одного. На шаге L
-        // расширим до N.
-        if (isMultitasking && widget.deferredObject != null) {
+        // Многозадачность: список отложенных (все N).
+        if (isMultitasking && widget.deferredObjects.isNotEmpty) {
           return DeferredObjectsList(
-            deferredObjects: [widget.deferredObject!],
+            deferredObjects: widget.deferredObjects,
             completedCount: widget.completedCount,
             onTapObject: _showDeferredObjectMenu,
           );
         }
 
-        // Старое поведение (по умолчанию и при isEnabled == false).
-        if (widget.deferredObject != null) {
+        // Старое поведение (по умолчанию и при isEnabled == false):
+        // только первый deferredObject.
+        if (widget.deferredObjects.isNotEmpty) {
+          final first = widget.deferredObjects.first;
           return DeferredFilledWidget(
-            deferredObject: widget.deferredObject!,
-            onTap: () => _showDeferredObjectMenu(widget.deferredObject!),
+            deferredObject: first,
+            onTap: () => _showDeferredObjectMenu(first),
           );
         }
         return DeferredEmptyUnlockedWidget(

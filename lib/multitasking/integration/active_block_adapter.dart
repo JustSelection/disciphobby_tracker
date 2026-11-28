@@ -19,7 +19,9 @@ import '../widgets/active_objects_carousel.dart';
 /// Колбэки:
 ///   - onTapObject(HobbyObject)     — тап по активному (открыть экран);
 ///   - onFinishObject(HobbyObject)  — «Завершить объект»;
-///   - onChooseFromQueue()          — «Выбрать из очереди».
+///   - onChooseFromQueue()          — «Выбрать из очереди» (пустое состояние);
+///   - onAddActive()                — «+ Добавить активный» под каруселью.
+///                                    Опциональный: если null — кнопки нет.
 ///
 /// Старый active_object_block.dart вызывает этот адаптер вместо прямой
 /// отрисовки ActiveObjectEmptyBlock/ActiveObjectFilledBlock.
@@ -28,6 +30,7 @@ class ActiveBlockAdapter extends StatelessWidget {
   final void Function(HobbyObject object) onTapObject;
   final void Function(HobbyObject object) onFinishObject;
   final VoidCallback onChooseFromQueue;
+  final VoidCallback? onAddActive;
 
   const ActiveBlockAdapter({
     super.key,
@@ -35,6 +38,7 @@ class ActiveBlockAdapter extends StatelessWidget {
     required this.onTapObject,
     required this.onFinishObject,
     required this.onChooseFromQueue,
+    this.onAddActive,
   });
 
   @override
@@ -54,6 +58,7 @@ class ActiveBlockAdapter extends StatelessWidget {
             activeObjects: activeObjects,
             onTapObject: onTapObject,
             onFinishObject: onFinishObject,
+            onAddActive: onAddActive,
           );
         }
 
