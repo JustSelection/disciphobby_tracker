@@ -6,6 +6,7 @@ import 'screens/dashboard_screen.dart';
 import 'services/theme_service.dart';
 import 'services/biometric_service.dart';
 import 'widgets/biometric_lock_screen.dart';
+import 'multitasking/services/multitasking_service.dart';
 
 // Глобальный экземпляр БД для доступа из репозиториев
 late AppDatabase db;
@@ -27,6 +28,10 @@ Future<void> main() async {
   // 2. Загрузка сохраненной темы пользователя
   final savedTheme = await ThemeService.loadTheme();
   themeNotifier.value = savedTheme;
+
+  // 2.5. Загрузка флага режима «Многозадачность» из SharedPreferences.
+  // По умолчанию (нет значения) — false, старое поведение «1 активный».
+  await MultitaskingService.load();
 
   // 3. Инициализация надежной SQLite БД (Drift)
   db = AppDatabase();
