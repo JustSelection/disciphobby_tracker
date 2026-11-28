@@ -25,20 +25,20 @@ class ActiveObjectBlock extends StatelessWidget {
 
   Future<void> _onTapObject(BuildContext context) async {
     if (activeObjects.isEmpty) return;
-    
+
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => ActiveObjectScreen(object: activeObjects.first),
       ),
     );
-    
+
     onObjectChanged();
   }
 
   Future<void> _onFinishObject(BuildContext context) async {
     if (activeObjects.isEmpty) return;
-    
+
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -48,7 +48,7 @@ class ActiveObjectBlock extends StatelessWidget {
         ),
       ),
     );
-    
+
     onObjectChanged();
   }
 
@@ -56,6 +56,11 @@ class ActiveObjectBlock extends StatelessWidget {
     HapticFeedback.selectionClick();
     final repo = HobbyObjectRepository(db);
     final queued = await repo.getObjectsByStatus(categoryId, HobbyObjectStatus.queued);
+
+    // Согласуем порядок с экраном категории и шагом выбора completion-флоу:
+    // очередь FIFO (старые сверху, новые в конце). Репозиторий отдаёт DESC;
+    // локальная сортировка не затрагивает данные и backup_service.
+    queued.sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
     if (queued.isEmpty) {
       if (context.mounted) {
@@ -108,11 +113,10 @@ class ActiveObjectBlock extends StatelessWidget {
     }
 
     final activeObject = activeObjects.first;
-    
+
     return ActiveObjectFilledBlock(
-      // ✅ КЛЮЧЕВОЕ ИСПРАВЛЕНИЕ: 
-      // Этот ключ заставляет Flutter полностью уничтожить старый виджет и создать новый,
-      // если изменилась дата начала. Это мгновенно сбрасывает таймер и пересчитывает время.
+      // Ключ заставляет Flutter пересоздать виджет при смене startDate,
+      // чтобы сбросить таймер и пересчитать время.
       key: ValueKey('active_${activeObject.id}_${activeObject.startDate?.millisecondsSinceEpoch}'),
       activeObject: activeObject,
       onTapObject: () => _onTapObject(context),
