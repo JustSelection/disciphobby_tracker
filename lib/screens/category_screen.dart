@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../database/app_database.dart';
+import '../multitasking/services/multitasking_service.dart';
 import '../repositories/hobby_object_repository.dart';
 import '../services/export_service.dart';
 import '../widgets/active_object_block.dart';
@@ -102,67 +103,105 @@ class _CategoryScreenState extends State<CategoryScreen> {
         final deferred = getByStatus(HobbyObjectStatus.deferred);
         final completed = getByStatus(HobbyObjectStatus.completed);
 
-        return Scaffold(
-          appBar: AppBar(
-            title: Row(
-              children: [
-                Hero(tag: 'category_emoji_${widget.category.id}', child: Text(widget.category.emoji, style: const TextStyle(fontSize: 32))),
-                const SizedBox(width: 12),
-                Hero(
-                  tag: 'category_name_${widget.category.id}',
-                  child: Material(
-                    color: Colors.transparent,
-                    child: Text(widget.category.name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Редактировать', onPressed: _editCategory),
-              IconButton(icon: const Icon(Icons.file_download_outlined), tooltip: 'Экспорт', onPressed: () => _exportCategory(allObjects)),
-            ],
-          ),
-          body: RefreshIndicator(
-            onRefresh: () async {
-              await Future.delayed(const Duration(milliseconds: 300));
-            },
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.all(16),
-                  sliver: SliverList(
-                    delegate: SliverChildListDelegate([
-                      ActiveObjectBlock(activeObjects: active, categoryId: widget.category.id, onObjectChanged: () {}),
-                      const SizedBox(height: 16),
-                      DeferredSlotWidget(
-                        deferredObject: deferred.isEmpty ? null : deferred.first,
-                        activeObject: active.isEmpty ? null : active.first,
-                        completedCount: completed.length,
-                        categoryId: widget.category.id,
-                        onObjectChanged: () {},
+        // ✅ Оборачиваем в ValueListenableBuilder, чтобы переключение режима
+        // «Многозадачность» сразу перестраивало экран (без перезапуска).
+        // В старом режиме адаптер сам берёт active.first; в многозадачности —
+        // полный список active в карусель.
+        return ValueListenableBuilder<bool>(
+          valueListenable: MultitaskingService.enabled,
+          builder: (context, isMultitasking, _) {
+            return Scaffold(
+              appBar: AppBar(
+                title: Row(
+                  children: [
+                    Hero(
+                      tag: 'category_emoji_${widget.category.id}',
+                      child: Text(widget.category.emoji,
+                          style: const TextStyle(fontSize: 32)),
+                    ),
+                    const SizedBox(width: 12),
+                    Hero(
+                      tag: 'category_name_${widget.category.id}',
+                      child: Material(
+                        color: Colors.transparent,
+                        child: Text(
+                          widget.category.name,
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleLarge
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
                       ),
-                      const SizedBox(height: 16),
-                      QueueListWidget(queuedObjects: queued, categoryId: widget.category.id, onObjectChanged: () {}, onAddObject: _showAddObjectDialog),
-                      const SizedBox(height: 16),
-                      CompletedPreviewWidget(
-                        completedObjects: completed,
-                        categoryId: widget.category.id,
-                        categoryName: widget.category.name,
-                      ),
-                      const SizedBox(height: 32),
-                    ]),
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          floatingActionButton: FloatingActionButton.extended(
-            heroTag: 'add_object_fab_${widget.category.id}',
-            onPressed: _showAddObjectDialog,
-            icon: const Icon(Icons.add),
-            label: const Text('В очередь'),
-          ),
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    tooltip: 'Редактировать',
+                    onPressed: _editCategory,
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.file_download_outlined),
+                    tooltip: 'Экспорт',
+                    onPressed: () => _exportCategory(allObjects),
+                  ),
+                ],
+              ),
+              body: RefreshIndicator(
+                onRefresh: () async {
+                  await Future.delayed(const Duration(milliseconds: 300));
+                },
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.all(16),
+                      sliver: SliverList(
+                        delegate: SliverChildListDelegate([
+                          ActiveObjectBlock(
+                            activeObjects: active,
+                            categoryId: widget.category.id,
+                            onObjectChanged: () {},
+                          ),
+                          const SizedBox(height: 16),
+                          DeferredSlotWidget(
+                            deferredObject:
+                                deferred.isEmpty ? null : deferred.first,
+                            activeObject:
+                                active.isEmpty ? null : active.first,
+                            completedCount: completed.length,
+                            categoryId: widget.category.id,
+                            onObjectChanged: () {},
+                          ),
+                          const SizedBox(height: 16),
+                          QueueListWidget(
+                            queuedObjects: queued,
+                            categoryId: widget.category.id,
+                            onObjectChanged: () {},
+                            onAddObject: _showAddObjectDialog,
+                          ),
+                          const SizedBox(height: 16),
+                          CompletedPreviewWidget(
+                            completedObjects: completed,
+                            categoryId: widget.category.id,
+                            categoryName: widget.category.name,
+                          ),
+                          const SizedBox(height: 32),
+                        ]),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              floatingActionButton: FloatingActionButton.extended(
+                heroTag: 'add_object_fab_${widget.category.id}',
+                onPressed: _showAddObjectDialog,
+                icon: const Icon(Icons.add),
+                label: const Text('В очередь'),
+              ),
+            );
+          },
         );
       },
     );

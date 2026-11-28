@@ -4,13 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../database/app_database.dart';
 import '../main.dart';
+import '../multitasking/integration/active_block_adapter.dart';
 import '../repositories/hobby_object_repository.dart';
 import '../screens/active_object_screen.dart';
 import '../screens/completion_flow_screen.dart';
-import 'active_object_empty_block.dart';
-import 'active_object_filled_block.dart';
 
 /// Обёртка активного блока, выбирающая между пустым и заполненным состоянием.
+/// Делегирует отрисовку ActiveBlockAdapter, который учитывает режим
+/// «Многозадачность» (MultitaskingService.isEnabled).
 class ActiveObjectBlock extends StatelessWidget {
   final List<HobbyObject> activeObjects;
   final int categoryId;
@@ -23,27 +24,23 @@ class ActiveObjectBlock extends StatelessWidget {
     required this.onObjectChanged,
   });
 
-  Future<void> _onTapObject(BuildContext context) async {
-    if (activeObjects.isEmpty) return;
-
+  Future<void> _onTapObject(BuildContext context, HobbyObject object) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => ActiveObjectScreen(object: activeObjects.first),
+        builder: (context) => ActiveObjectScreen(object: object),
       ),
     );
 
     onObjectChanged();
   }
 
-  Future<void> _onFinishObject(BuildContext context) async {
-    if (activeObjects.isEmpty) return;
-
+  Future<void> _onFinishObject(BuildContext context, HobbyObject object) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => CompletionFlowScreen(
-          object: activeObjects.first,
+          object: object,
           onCompleted: onObjectChanged,
         ),
       ),
@@ -106,21 +103,11 @@ class ActiveObjectBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (activeObjects.isEmpty) {
-      return ActiveObjectEmptyBlock(
-        onChooseFromQueue: () => _onChooseFromQueue(context),
-      );
-    }
-
-    final activeObject = activeObjects.first;
-
-    return ActiveObjectFilledBlock(
-      // Ключ заставляет Flutter пересоздать виджет при смене startDate,
-      // чтобы сбросить таймер и пересчитать время.
-      key: ValueKey('active_${activeObject.id}_${activeObject.startDate?.millisecondsSinceEpoch}'),
-      activeObject: activeObject,
-      onTapObject: () => _onTapObject(context),
-      onFinishObject: () => _onFinishObject(context),
+    return ActiveBlockAdapter(
+      activeObjects: activeObjects,
+      onTapObject: (object) => _onTapObject(context, object),
+      onFinishObject: (object) => _onFinishObject(context, object),
+      onChooseFromQueue: () => _onChooseFromQueue(context),
     );
   }
 }
