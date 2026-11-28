@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../database/app_database.dart';
 import '../main.dart';
+import '../multitasking/services/multitasking_service.dart';
 import '../repositories/hobby_object_repository.dart';
 import '../repositories/note_repository.dart';
 import '../utils/active_period_helper.dart';
@@ -113,6 +114,33 @@ class _CompletionFlowScreenState extends State<CompletionFlowScreen> {
   }
 
   Future<void> _activateNextObject(HobbyObject nextObj) async {
+    // ✅ ЗАЩИТА: в стандартном режиме может быть только один активный.
+    // Если active не пуст (например, остался «хвост» от предыдущих
+    // экспериментов), не активируем выбранного — показываем snackbar.
+    if (!MultitaskingService.isEnabled) {
+      final existingActive = await (db.select(db.hobbyObjects)
+            ..where((t) =>
+                t.categoryId.equals(widget.object.categoryId) &
+                t.status.equalsValue(HobbyObjectStatus.active)))
+          .get();
+      if (existingActive.isNotEmpty) {
+        HapticFeedback.mediumImpact();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'В стандартном режиме может быть только один активный '
+                'объект. Завершите текущий или включите многозадачность.',
+              ),
+              behavior: SnackBarBehavior.floating,
+              duration: Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
+      }
+    }
+
     await (db.update(db.hobbyObjects)..where((t) => t.id.equals(nextObj.id))).write(
       HobbyObjectsCompanion(
         status: drift.Value(HobbyObjectStatus.active),
