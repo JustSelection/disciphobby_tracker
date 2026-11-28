@@ -8,6 +8,7 @@ import '../multitasking/integration/active_block_adapter.dart';
 import '../repositories/hobby_object_repository.dart';
 import '../screens/active_object_screen.dart';
 import '../screens/completion_flow_screen.dart';
+import '../utils/active_period_helper.dart';
 
 /// Обёртка активного блока, выбирающая между пустым и заполненным состоянием.
 /// Делегирует отрисовку ActiveBlockAdapter, который учитывает режим
@@ -90,11 +91,21 @@ class ActiveObjectBlock extends StatelessWidget {
 
     if (chosen != null && context.mounted) {
       HapticFeedback.mediumImpact();
+      final now = DateTime.now();
+
+      // ✅ Открываем новый ActivePeriod при возврате из очереди в активные.
+      // Без этого calculateTotalActiveTime не учитывает время после возврата
+      // (таймер «замирает» на сумме до ухода в очередь).
+      final periods = ActivePeriodHelper.parse(chosen.activePeriods);
+      periods.add(ActivePeriod(start: now, end: null));
+      final updatedPeriodsJson = ActivePeriodHelper.toJson(periods);
+
       await (db.update(db.hobbyObjects)..where((t) => t.id.equals(chosen.id))).write(
         HobbyObjectsCompanion(
           status: drift.Value(HobbyObjectStatus.active),
-          startDate: drift.Value(DateTime.now()),
-          updatedAt: drift.Value(DateTime.now()),
+          startDate: drift.Value(now),
+          activePeriods: drift.Value(updatedPeriodsJson),
+          updatedAt: drift.Value(now),
         ),
       );
       onObjectChanged();

@@ -3,9 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../database/app_database.dart';
+import '../utils/active_period_helper.dart';
 import '../utils/elapsed_time_formatter.dart';
 
 /// Градиентный блок активного объекта с живым счётчиком времени.
+///
+/// ✅ ИСПРАВЛЕНО: таймер показывает СУММУ всех активных периодов
+/// (закрытых + текущий открытый), а не только время с последнего
+/// startDate. Если история периодов пуста — fallback на startDate.
 class ActiveObjectFilledBlock extends StatefulWidget {
   final HobbyObject activeObject;
   final VoidCallback onTapObject;
@@ -36,27 +41,23 @@ class _ActiveObjectFilledBlockState extends State<ActiveObjectFilledBlock> {
   @override
   void didUpdateWidget(ActiveObjectFilledBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
-    
-    // ✅ ИСПРАВЛЕНО: Пересчитываем время, если данные объекта изменились.
-    // Это гарантирует мгновенное обновление таймера после свайпа вниз или возврата из "Отложено",
-    // даже если startDate остался прежним (Drift автоматически реализует оператор == для данных).
     if (oldWidget.activeObject != widget.activeObject) {
-      debugPrint('✅ [DEBUG] Данные объекта изменились. Принудительный пересчет времени.');
       _recalculateElapsed();
     }
   }
 
   void _recalculateElapsed() {
-    final start = widget.activeObject.startDate;
-    if (start == null) {
-      if (mounted) setState(() => _elapsed = Duration.zero);
-      return;
+    final periods = ActivePeriodHelper.parse(widget.activeObject.activePeriods);
+    Duration total;
+    if (periods.isEmpty) {
+      // Fallback: если истории нет (старые данные или объект только что
+      // активирован) — считаем от startDate.
+      final start = widget.activeObject.startDate;
+      total = start == null ? Duration.zero : DateTime.now().difference(start);
+    } else {
+      total = ActivePeriodHelper.calculateTotalActiveTime(periods);
     }
-    if (mounted) {
-      setState(() {
-        _elapsed = DateTime.now().difference(start);
-      });
-    }
+    if (mounted) setState(() => _elapsed = total);
   }
 
   void _startTimer() {
@@ -129,8 +130,12 @@ class _ActiveObjectFilledBlockState extends State<ActiveObjectFilledBlock> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        ElapsedTimeFormatter.formatShortDate(obj.startDate ?? DateTime.now()),
-                        style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
+                        ElapsedTimeFormatter.formatShortDate(
+                          obj.startDate ?? DateTime.now(),
+                        ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: Colors.white70,
+                        ),
                       ),
                     ],
                   ),

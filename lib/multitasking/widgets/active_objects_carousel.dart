@@ -5,12 +5,11 @@ import '../../widgets/active_object_filled_block.dart';
 
 /// Горизонтальная карусель активных объектов (режим многозадачности).
 ///
-/// Использует существующий ActiveObjectFilledBlock без изменений —
-/// просто оборачивает его в Padding внутри PageView.
+/// Использует существующий ActiveObjectFilledBlock без изменений.
 ///
-/// PageView ленив: рендерит только видимую страницу и соседние,
-/// поэтому таймеры ActiveObjectFilledBlock запускаются только у
-/// видимых блоков. 100 активных ≠ 100 таймеров.
+/// ✅ ИСПРАВЛЕНО: PageView с children (не .builder) — все блоки созданы
+/// сразу, у каждого работает свой таймер. Раньше .builder создавал только
+/// видимую страницу и соседние → таймеры невидимых блоков не тикали.
 ///
 /// Колбэки принимают объект, чтобы вызывающий не зависел от индекса
 /// (после смены карусели индексы могут пересчитаться).
@@ -88,11 +87,12 @@ class _ActiveObjectsCarouselState extends State<ActiveObjectsCarousel> {
       children: [
         SizedBox(
           height: 260,
-          child: PageView.builder(
+          // ✅ PageView с children, а не .builder: все блоки созданы сразу,
+          // у каждого работает Timer.periodic (свой таймер).
+          child: PageView(
             controller: _controller,
-            itemCount: count,
             onPageChanged: (i) => setState(() => _currentIndex = i),
-            itemBuilder: (context, index) {
+            children: List.generate(count, (index) {
               final obj = widget.activeObjects[index];
               return Padding(
                 padding: EdgeInsets.only(
@@ -109,7 +109,7 @@ class _ActiveObjectsCarouselState extends State<ActiveObjectsCarousel> {
                   onFinishObject: () => widget.onFinishObject(obj),
                 ),
               );
-            },
+            }),
           ),
         ),
         if (count > 1) ...[

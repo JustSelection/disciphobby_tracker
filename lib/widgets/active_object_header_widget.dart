@@ -1,11 +1,17 @@
 // lib/widgets/active_object_header_widget.dart
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
+import '../utils/active_period_helper.dart';
 import '../utils/elapsed_time_formatter.dart';
 import 'stat_card_widget.dart';
 
 /// Верхняя часть экрана активного объекта: эмодзи, название, статистика.
-class ActiveObjectHeaderWidget extends StatelessWidget {
+///
+/// ✅ ИСПРАВЛЕНО: «В процессе» считает СУММУ всех активных периодов
+/// (как ActiveObjectFilledBlock), а не только время с startDate.
+/// Обновляется раз в минуту через Timer.periodic.
+class ActiveObjectHeaderWidget extends StatefulWidget {
   final HobbyObject object;
   final int notesCount;
   final VoidCallback onEmojiTap;
@@ -20,6 +26,56 @@ class ActiveObjectHeaderWidget extends StatelessWidget {
   });
 
   @override
+  State<ActiveObjectHeaderWidget> createState() =>
+      _ActiveObjectHeaderWidgetState();
+}
+
+class _ActiveObjectHeaderWidgetState extends State<ActiveObjectHeaderWidget> {
+  Timer? _timer;
+  Duration _elapsed = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _recalculateElapsed();
+    _startTimer();
+  }
+
+  @override
+  void didUpdateWidget(ActiveObjectHeaderWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.object != widget.object) {
+      _recalculateElapsed();
+    }
+  }
+
+  void _recalculateElapsed() {
+    final periods = ActivePeriodHelper.parse(widget.object.activePeriods);
+    Duration total;
+    if (periods.isEmpty) {
+      // Fallback: если истории нет — считаем от startDate.
+      final start = widget.object.startDate;
+      total = start == null ? Duration.zero : DateTime.now().difference(start);
+    } else {
+      total = ActivePeriodHelper.calculateTotalActiveTime(periods);
+    }
+    if (mounted) setState(() => _elapsed = total);
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) _recalculateElapsed();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
@@ -28,10 +84,10 @@ class ActiveObjectHeaderWidget extends StatelessWidget {
       child: Column(
         children: [
           GestureDetector(
-            onTap: onEmojiTap,
-            child: object.emoji.isNotEmpty
+            onTap: widget.onEmojiTap,
+            child: widget.object.emoji.isNotEmpty
                 ? Text(
-                    object.emoji,
+                    widget.object.emoji,
                     style: const TextStyle(fontSize: 120),
                   )
                 : Container(
@@ -66,9 +122,9 @@ class ActiveObjectHeaderWidget extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           GestureDetector(
-            onTap: onNameTap,
+            onTap: widget.onNameTap,
             child: Text(
-              object.name,
+              widget.object.name,
               style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -81,8 +137,8 @@ class ActiveObjectHeaderWidget extends StatelessWidget {
               Expanded(
                 child: StatCardWidget(
                   label: 'Начало',
-                  value: object.startDate != null
-                      ? ElapsedTimeFormatter.formatShortDate(object.startDate!)
+                  value: widget.object.startDate != null
+                      ? ElapsedTimeFormatter.formatShortDate(widget.object.startDate!)
                       : 'Не указано',
                 ),
               ),
@@ -90,11 +146,8 @@ class ActiveObjectHeaderWidget extends StatelessWidget {
               Expanded(
                 child: StatCardWidget(
                   label: 'В процессе',
-                  value: object.startDate != null
-                      ? ElapsedTimeFormatter.formatElapsed(
-                          DateTime.now().difference(object.startDate!),
-                        )
-                      : '0 дней',
+                  // ✅ Сумма всех active-периодов (как в основном таймере).
+                  value: ElapsedTimeFormatter.formatElapsed(_elapsed),
                 ),
               ),
             ],
@@ -116,7 +169,7 @@ class ActiveObjectHeaderWidget extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  '$notesCount',
+                  '${widget.notesCount}',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: theme.colorScheme.onSecondaryContainer,
                   ),
