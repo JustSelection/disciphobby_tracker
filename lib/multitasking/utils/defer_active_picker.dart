@@ -5,13 +5,9 @@ import '../../database/app_database.dart';
 
 /// Диалог выбора «какой активный объект отложить» при N > 1.
 ///
-/// Вынесен из deferred_slot_widget.dart (рефакторинг: лимит 180 строк).
-/// Логика — та же, что была в _onDeferActivePressed:
-///   - 0 активных → null (вызывающий сам решает, что делать);
-///   - 1 активный → возвращает его сразу (без диалога);
-///   - N активных → showModalBottomSheet с выбором.
-///
-/// Возвращает выбранный HobbyObject или null (отмена / пусто).
+/// ✅ ИСПРАВЛЕНО: список объектов обёрнут в Flexible + SingleChildScrollView,
+/// чтобы при большом N (30+) можно было прокрутить вниз и выбрать нужный.
+/// Раньше был Column без скролла — нижние объекты обрезались.
 Future<HobbyObject?> showDeferActivePicker(
   BuildContext context,
   List<HobbyObject> activeObjects,
@@ -52,14 +48,26 @@ Future<HobbyObject?> showDeferActivePicker(
             ),
           ),
           const SizedBox(height: 8),
-          ...activeObjects.map(
-            (obj) => ListTile(
-              leading: Text(obj.emoji, style: const TextStyle(fontSize: 28)),
-              title: Text(obj.name),
-              onTap: () => Navigator.pop(ctx, obj),
+          // ✅ Скроллируемый список: при N > ~10 без него нижние
+          // объекты уходят за экран.
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ...activeObjects.map(
+                    (obj) => ListTile(
+                      leading: Text(obj.emoji,
+                          style: const TextStyle(fontSize: 28)),
+                      title: Text(obj.name),
+                      onTap: () => Navigator.pop(ctx, obj),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 8),
         ],
       ),
     ),

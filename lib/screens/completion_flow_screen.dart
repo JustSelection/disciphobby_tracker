@@ -16,6 +16,10 @@ import 'completion_finish_action.dart';
 /// Рефакторинг: логика завершения и активации следующего вынесена:
 ///   - completion_finish_action.dart (finishObjectAndRate);
 ///   - completion_activate_next_action.dart (activateNextObject).
+///
+/// ✅ ИСПРАВЛЕНО: _deferredObject (одиночный) → _deferredObjects (список).
+/// В многозадачности deferred может быть N — пользователь может выбрать
+/// любой в шаге 3. В стандартном режиме N = 1 (обратная совместимость).
 class CompletionFlowScreen extends StatefulWidget {
   final HobbyObject object;
   final VoidCallback onCompleted;
@@ -31,7 +35,7 @@ class _CompletionFlowScreenState extends State<CompletionFlowScreen> {
   int? _rating;
   List<Note> _notes = [];
   List<HobbyObject> _queuedObjects = [];
-  HobbyObject? _deferredObject;
+  List<HobbyObject> _deferredObjects = [];
   bool _isLoading = true;
 
   @override
@@ -56,7 +60,8 @@ class _CompletionFlowScreenState extends State<CompletionFlowScreen> {
       setState(() {
         _notes = notes;
         _queuedObjects = queued;
-        _deferredObject = deferredList.isEmpty ? null : deferredList.first;
+        // ✅ Все отложенные (в многозадачности N, в стандартном — 1).
+        _deferredObjects = deferredList;
         _isLoading = false;
       });
     }
@@ -132,7 +137,7 @@ class _CompletionFlowScreenState extends State<CompletionFlowScreen> {
           NextObjectStepWidget(
             completedObject: widget.object,
             queuedObjects: _queuedObjects,
-            deferredObject: _deferredObject,
+            deferredObjects: _deferredObjects,
             onObjectSelected: _activateNextObject,
             onAddNewObject: _closeAndRefresh,
             onLeaveEmpty: _closeAndRefresh,

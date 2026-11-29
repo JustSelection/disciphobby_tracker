@@ -2,20 +2,18 @@
 import 'package:flutter/material.dart';
 import '../../database/app_database.dart';
 import '../../widgets/active_object_filled_block.dart';
+import 'carousel_indicators.dart';
 
 /// Горизонтальная карусель активных объектов (режим многозадачности).
 ///
 /// Использует существующий ActiveObjectFilledBlock без изменений.
 ///
-/// ✅ ИСПРАВЛЕНО: PageView с children (не .builder) — все блоки созданы
-/// сразу, у каждого работает свой таймер. Раньше .builder создавал только
-/// видимую страницу и соседние → таймеры невидимых блоков не тикали.
+/// PageView с children (не .builder) — все блоки созданы сразу,
+/// у каждого работает свой таймер.
 ///
-/// Колбэки принимают объект, чтобы вызывающий не зависел от индекса
-/// (после смены карусели индексы могут пересчитаться).
-///
-/// onAddActive — необязательный колбэк «+ Добавить активный».
-/// Если null — кнопка не показывается (обратная совместимость).
+/// ✅ Индикаторы вынесены в CarouselIndicators: при большом N (> 10)
+/// показывается компактный вид «N / M» вместо точек, которые урезались
+/// справа.
 class ActiveObjectsCarousel extends StatefulWidget {
   final List<HobbyObject> activeObjects;
   final void Function(HobbyObject object) onTapObject;
@@ -80,7 +78,6 @@ class _ActiveObjectsCarouselState extends State<ActiveObjectsCarousel> {
     }
 
     final count = widget.activeObjects.length;
-    final theme = Theme.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -112,27 +109,12 @@ class _ActiveObjectsCarouselState extends State<ActiveObjectsCarousel> {
             }),
           ),
         ),
+        // ✅ Индикаторы: при N <= 10 — точки, при N > 10 — «N / M».
         if (count > 1) ...[
           const SizedBox(height: 12),
-          Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: List.generate(count, (i) {
-                final isActive = i == _currentIndex;
-                return AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: isActive ? 18 : 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(3),
-                    color: isActive
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.outlineVariant,
-                  ),
-                );
-              }),
-            ),
+          CarouselIndicators(
+            count: count,
+            currentIndex: _currentIndex,
           ),
         ],
         if (widget.onAddActive != null) ...[
