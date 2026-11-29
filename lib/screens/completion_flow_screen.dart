@@ -1,18 +1,21 @@
 // lib/screens/completion_flow_screen.dart
-import 'package:drift/drift.dart' as drift;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../database/app_database.dart';
 import '../main.dart';
-import '../multitasking/services/multitasking_service.dart';
 import '../repositories/hobby_object_repository.dart';
 import '../repositories/note_repository.dart';
-import '../utils/active_period_helper.dart';
 import '../widgets/review_step_widget.dart';
 import '../widgets/rating_step_widget.dart';
 import '../widgets/next_object_step_widget.dart';
+import 'completion_activate_next_action.dart';
+import 'completion_finish_action.dart';
 
 /// Многошаговый экран завершения объекта (Сцена 5).
+///
+/// Рефакторинг: логика завершения и активации следующего вынесена:
+///   - completion_finish_action.dart (finishObjectAndRate);
+///   - completion_activate_next_action.dart (activateNextObject).
 class CompletionFlowScreen extends StatefulWidget {
   final HobbyObject object;
   final VoidCallback onCompleted;
@@ -73,34 +76,11 @@ class _CompletionFlowScreenState extends State<CompletionFlowScreen> {
     if (_rating == null) return;
     HapticFeedback.mediumImpact();
 
-    final now = DateTime.now();
-
-    final periods = ActivePeriodHelper.parse(widget.object.activePeriods);
-
-    bool foundOpenPeriod = false;
-    for (int i = periods.length - 1; i >= 0; i--) {
-      if (periods[i].end == null) {
-        periods[i] = ActivePeriod(start: periods[i].start, end: now);
-        foundOpenPeriod = true;
-        break;
-      }
-    }
-
-    if (!foundOpenPeriod && widget.object.startDate != null) {
-      periods.add(ActivePeriod(start: widget.object.startDate!, end: now));
-    }
-
-    final newPeriodsJson = ActivePeriodHelper.toJson(periods);
-
-    await (db.update(db.hobbyObjects)..where((t) => t.id.equals(widget.object.id))).write(
-      HobbyObjectsCompanion(
-        status: drift.Value(HobbyObjectStatus.completed),
-        endDate: drift.Value(now),
-        reviewText: drift.Value(_reviewText),
-        rating: drift.Value(_rating),
-        activePeriods: drift.Value(newPeriodsJson),
-        updatedAt: drift.Value(now),
-      ),
+    await finishObjectAndRate(
+      db: db,
+      object: widget.object,
+      reviewText: _reviewText,
+      rating: _rating!,
     );
 
     if (mounted) setState(() => _currentStep = 3);
@@ -114,41 +94,13 @@ class _CompletionFlowScreenState extends State<CompletionFlowScreen> {
   }
 
   Future<void> _activateNextObject(HobbyObject nextObj) async {
-    // ✅ ЗАЩИТА: в стандартном режиме может быть только один активный.
-    // Если active не пуст (например, остался «хвост» от предыдущих
-    // экспериментов), не активируем выбранного — показываем snackbar.
-    if (!MultitaskingService.isEnabled) {
-      final existingActive = await (db.select(db.hobbyObjects)
-            ..where((t) =>
-                t.categoryId.equals(widget.object.categoryId) &
-                t.status.equalsValue(HobbyObjectStatus.active)))
-          .get();
-      if (existingActive.isNotEmpty) {
-        HapticFeedback.mediumImpact();
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'В стандартном режиме может быть только один активный '
-                'объект. Завершите текущий или включите многозадачность.',
-              ),
-              behavior: SnackBarBehavior.floating,
-              duration: Duration(seconds: 3),
-            ),
-          );
-        }
-        return;
-      }
-    }
-
-    await (db.update(db.hobbyObjects)..where((t) => t.id.equals(nextObj.id))).write(
-      HobbyObjectsCompanion(
-        status: drift.Value(HobbyObjectStatus.active),
-        startDate: drift.Value(DateTime.now()),
-        updatedAt: drift.Value(DateTime.now()),
-      ),
+    final activated = await activateNextObject(
+      context: context,
+      db: db,
+      completedObject: widget.object,
+      nextObj: nextObj,
     );
-    _closeAndRefresh();
+    if (activated) _closeAndRefresh();
   }
 
   @override

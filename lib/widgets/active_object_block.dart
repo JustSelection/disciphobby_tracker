@@ -103,7 +103,14 @@ class ActiveObjectBlock extends StatelessWidget {
       await (db.update(db.hobbyObjects)..where((t) => t.id.equals(chosen.id))).write(
         HobbyObjectsCompanion(
           status: drift.Value(HobbyObjectStatus.active),
-          startDate: drift.Value(now),
+          // ✅ startDate НЕ перезаписываем — сохраняем оригинальную дату
+          // первой активации. Она используется в архиве, экспорте и
+          // заголовке активного объекта. Для таймера достаточно
+          // activePeriods (уже открыт новый). Если startDate == null
+          // (старые данные) — ставим now.
+          startDate: chosen.startDate == null
+              ? drift.Value(now)
+              : const drift.Value.absent(),
           activePeriods: drift.Value(updatedPeriodsJson),
           updatedAt: drift.Value(now),
         ),
