@@ -1,6 +1,7 @@
 // lib/widgets/archive_card_widget.dart
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
+import '../utils/active_period_helper.dart'; // ✅ ДОБАВЛЕНО: для истинной даты начала
 import '../utils/elapsed_time_formatter.dart';
 
 /// Карточка завершенного объекта для экрана Архива (Сцена 6).
@@ -54,8 +55,14 @@ class _ArchiveCardWidgetState extends State<ArchiveCardWidget>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final period = widget.object.startDate != null && widget.object.endDate != null
-        ? ElapsedTimeFormatter.formatPeriod(widget.object.startDate!, widget.object.endDate!)
+    // ✅ ИСПРАВЛЕНО: истинная дата начала — как в completed_preview_widget
+    // и summary_stats_widget. Для старых данных без activePeriods —
+    // fallback на object.startDate.
+    final periods = ActivePeriodHelper.parse(widget.object.activePeriods);
+    final trueStartDate = periods.isNotEmpty ? periods.first.start : widget.object.startDate;
+
+    final period = trueStartDate != null && widget.object.endDate != null
+        ? ElapsedTimeFormatter.formatPeriod(trueStartDate, widget.object.endDate!)
         : 'Дата не указана';
 
     return SlideTransition(
