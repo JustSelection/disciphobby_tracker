@@ -1,7 +1,12 @@
 // lib/widgets/queue_card_widget.dart
+import 'package:drift/drift.dart' as drift; // ✅ ДОБАВЛЕНО: HobbyObjectsCompanion, Value
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../database/app_database.dart';
+import '../main.dart'; // ✅ ДОБАВЛЕНО: db
+import '../multitasking/models/multitasking_limits.dart'; // ✅ ДОБАВЛЕНО: лимит 100
+import '../multitasking/services/multitasking_service.dart'; // ✅ ДОБАВЛЕНО: isEnabled
+import '../utils/active_period_helper.dart'; // ✅ ДОБАВЛЕНО: ActivePeriod
 import 'edit_queue_object_dialog.dart';
 
 class QueueCardWidget extends StatelessWidget {
@@ -29,8 +34,23 @@ class QueueCardWidget extends StatelessWidget {
     this.dragHandle,
   });
 
-  void _showInfoPopup(BuildContext context) {
+  /// ✅ ИЗМЕНЕНО: async — перед открытием диалога считаем активных
+  /// в категории, чтобы кнопка «Сделать активным» сразу отрисовалась
+  /// в правильном состоянии (disabled / enabled), без мигания.
+  Future<void> _showInfoPopup(BuildContext context) async {
     HapticFeedback.selectionClick();
+
+    // Лимит активных: в multitasking — MultitaskingLimits.maxActiveObjects,
+    // в стандартном режиме — 1 (как и во всём проекте: см. защиту в
+    // deferred_slot_widget и completion_flow_screen).
+    final isMultitasking = MultitaskingService.isEnabled;
+    final limit = isMultitasking ? MultitaskingLimits.maxActiveObjects : 1;
+
+    final activeCount = await _countActiveInCategory();
+    if (!context.mounted) return;
+
+    final canActivate = activeCount < limit;
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -53,10 +73,93 @@ class QueueCardWidget extends StatelessWidget {
           ],
         ),
         actions: [
+          // ✅ НОВОЕ: кнопка «Сделать активным».
+          // disabled — если лимит достигнут (1 в стандартном, 100 в multitasking).
+          TextButton(
+            onPressed: canActivate ? () => _confirmActivate(ctx) : null,
+            child: const Text('Сделать активным'),
+          ),
+          // Байт-в-байт: старая кнопка «Понятно».
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Понятно')),
         ],
       ),
     );
+  }
+
+  /// ✅ НОВОЕ: количество активных в категории объекта.
+  /// selectOnly + count — без загрузки строк, без схемы/репо/бэкапа.
+  Future<int> _countActiveInCategory() async {
+    final count = db.hobbyObjects.id.count();
+    final query = db.selectOnly(db.hobbyObjects)
+      ..addColumns([count])
+      ..where(db.hobbyObjects.categoryId.equals(object.categoryId) &
+          db.hobbyObjects.status.equalsValue(HobbyObjectStatus.active));
+    final row = await query.getSingle();
+    return row.read(count) ?? 0;
+  }
+
+  /// ✅ НОВОЕ: подтверждение + активация.
+  /// Активация — 1-в-1 по паттерну active_object_block._onChooseFromQueue:
+  /// открываем новый ActivePeriod, status=active, startDate только если null
+  /// (сохраняем дату ПЕРВОЙ активации для архива/экспорта).
+  Future<void> _confirmActivate(BuildContext dialogContext) async {
+    final confirmed = await showDialog<bool>(
+      context: dialogContext,
+      builder: (c) => AlertDialog(
+        title: const Text('Вы уверены?'),
+        content: Text('Объект «${object.name}» станет активным.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Не добавлять'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Добавить'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !dialogContext.mounted) return;
+
+    // Закрываем диалог-просмотр перед записью в БД.
+    Navigator.pop(dialogContext);
+
+    HapticFeedback.mediumImpact();
+    final now = DateTime.now();
+    final periods = ActivePeriodHelper.parse(object.activePeriods);
+    periods.add(ActivePeriod(start: now, end: null));
+    final updatedPeriodsJson = ActivePeriodHelper.toJson(periods);
+
+    await (db.update(db.hobbyObjects)..where((t) => t.id.equals(object.id))).write(
+      HobbyObjectsCompanion(
+        status: drift.Value(HobbyObjectStatus.active),
+        // startDate: только если null (старые данные). Иначе absent —
+        // сохраняем дату первой активации.
+        startDate: object.startDate == null
+            ? drift.Value(now)
+            : const drift.Value.absent(),
+        activePeriods: drift.Value(updatedPeriodsJson),
+        updatedAt: drift.Value(now),
+      ),
+    );
+
+    // Обновляем список (очередь перестроится, карточка уйдёт).
+    onDataChanged();
+
+    // ✅ SnackBar — как в deferred_slot_widget (текст переиспользован).
+    if (dialogContext.mounted) {
+      final messenger = ScaffoldMessenger.of(dialogContext);
+      messenger.clearSnackBars();
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Объект перемещён в активные'),
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   void _showContextMenu(BuildContext context) {
