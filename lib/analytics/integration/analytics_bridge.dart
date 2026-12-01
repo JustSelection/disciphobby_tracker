@@ -2,6 +2,7 @@
 import '../../database/app_database.dart';
 import '../../repositories/category_repository.dart';
 import '../../repositories/hobby_object_repository.dart';
+import '../../repositories/note_repository.dart';              // ✅ NEW: для getAllNotes()
 import '../models/analytics_snapshot.dart';
 import '../services/launch_tracker_service.dart';
 
@@ -11,12 +12,11 @@ import '../services/launch_tracker_service.dart';
 /// с существующим кодом. Работает ТОЛЬКО на чтение:
 ///  - `CategoryRepository.getAllCategories()`;
 ///  - `HobbyObjectRepository.getObjectsByStatus(id, status)` × 4 статуса;
-///  - `db.select(db.notes).get()` — один запрос (см. TODO ниже);
+///  - `NoteRepository.getAllNotes()` — один запрос;
 ///  - `LaunchTrackerService` — уже in-memory геттеры (без чтения prefs).
 ///
 /// ⚠️ НЕ трогает: `app_database.dart`, схему БД, миграции,
-/// `backup_service.dart`, `export_service.dart`, `NoteRepository`,
-/// `CategoryRepository`, `HobbyObjectRepository`.
+/// `backup_service.dart`, `export_service.dart`.
 class AnalyticsBridge {
   final AppDatabase db;
 
@@ -26,15 +26,15 @@ class AnalyticsBridge {
   Future<AnalyticsSnapshot> buildSnapshot() async {
     final categoryRepo = CategoryRepository(db);
     final objectRepo = HobbyObjectRepository(db);
+    final noteRepo = NoteRepository(db);                       // ✅ NEW
 
     // 1) Категории.
     final categories = await categoryRepo.getAllCategories();
 
-    // 2) Все заметки одним запросом.
-    // TODO: при желании — вынести в `NoteRepository.getAllNotes()`
-    // отдельным запросом. Пока прямой `db.select` — это чтение,
-    // схема/миграции/`backup_service` не затронуты.
-    final allNotes = await db.select(db.notes).get();
+    // 2) Все заметки одним запросом через репозиторий
+    // (✅ вместо прямого db.select(db.notes) — принцип «читать через
+    // репозитории»).
+    final allNotes = await noteRepo.getAllNotes();
     final notesPerObject = <int, int>{};
     for (final n in allNotes) {
       notesPerObject[n.objectId] = (notesPerObject[n.objectId] ?? 0) + 1;
@@ -51,7 +51,7 @@ class AnalyticsBridge {
     for (final c in categories) {
       // 4 запроса через репозиторий — так соблюдаем принцип «чтение
       // через репозиторий». Для MVP это ок; если категорий станет
-      // много — оптимизируем в B2 (один запрос с группировкой).
+      // много — оптимизируем в B3 (один запрос с группировкой).
       final completed = await objectRepo.getObjectsByStatus(
           c.id, HobbyObjectStatus.completed);
       final active = await objectRepo.getObjectsByStatus(
