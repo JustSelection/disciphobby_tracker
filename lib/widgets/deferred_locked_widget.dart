@@ -2,48 +2,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../utils/russian_plural.dart';
+import 'dashed_border_painter.dart';
+import 'deferred_unlock_progress.dart';
+
 /// Константа порога разблокировки слота отложенного объекта.
+///
+/// ⚠️ Публичная — импортируется в `deferred_slot_widget.dart`.
+/// ✅ Оставлена в этом файле при модуляризации (обратная совместимость).
 const int kDeferredUnlockThreshold = 5;
-
-/// Кастомный painter для пунктирной рамки.
-class _DashedBorderPainter extends CustomPainter {
-  final Color color;
-
-  _DashedBorderPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const strokeWidth = 1.5;
-    const dashLength = 6.0;
-    const dashGap = 4.0;
-    const borderRadius = 20.0;
-
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = strokeWidth
-      ..style = PaintingStyle.stroke;
-
-    final rrect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, size.width, size.height),
-      const Radius.circular(borderRadius),
-    );
-    final path = Path()..addRRect(rrect);
-    final metrics = path.computeMetrics();
-
-    for (final metric in metrics) {
-      double distance = 0;
-      while (distance < metric.length) {
-        final end = (distance + dashLength).clamp(0.0, metric.length);
-        final extractPath = metric.extractPath(distance, end);
-        canvas.drawPath(extractPath, paint);
-        distance += dashLength + dashGap;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
 
 /// Заблокированный слот отложенного объекта (Сцена 3).
 class DeferredLockedWidget extends StatefulWidget {
@@ -91,7 +58,8 @@ class _DeferredLockedWidgetState extends State<DeferredLockedWidget>
 
     final remaining = (kDeferredUnlockThreshold - widget.completedCount)
         .clamp(0, kDeferredUnlockThreshold);
-    final message = 'Завершите ещё $remaining ${_pluralObjects(remaining)}';
+    // ✅ pluralObjects вынесена в lib/utils/russian_plural.dart (шаг 1/4).
+    final message = 'Завершите ещё $remaining ${pluralObjects(remaining)}';
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).clearSnackBars();
@@ -102,14 +70,6 @@ class _DeferredLockedWidgetState extends State<DeferredLockedWidget>
         duration: const Duration(seconds: 2),
       ),
     );
-  }
-
-  String _pluralObjects(int n) {
-    final mod10 = n % 10;
-    final mod100 = n % 100;
-    if (mod10 == 1 && mod100 != 11) return 'объект';
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'объекта';
-    return 'объектов';
   }
 
   @override
@@ -127,7 +87,8 @@ class _DeferredLockedWidgetState extends State<DeferredLockedWidget>
       child: GestureDetector(
         onTap: _handleTap,
         child: CustomPaint(
-          painter: _DashedBorderPainter(color: theme.colorScheme.outlineVariant),
+          // ✅ DashedBorderPainter вынесен в dashed_border_painter.dart (шаг 2/4).
+          painter: DashedBorderPainter(color: theme.colorScheme.outlineVariant),
           child: Container(
             width: double.infinity,
             padding: const EdgeInsets.all(20),
@@ -150,12 +111,12 @@ class _DeferredLockedWidgetState extends State<DeferredLockedWidget>
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Откроется после 5 побед',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.outline,
-                        ),
+                      const SizedBox(height: 8),
+                      // ✅ Шкала + подписи вынесены в
+                      // DeferredUnlockProgress (шаг 3/4).
+                      DeferredUnlockProgress(
+                        completed: widget.completedCount,
+                        threshold: kDeferredUnlockThreshold,
                       ),
                     ],
                   ),
