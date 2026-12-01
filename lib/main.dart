@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'analytics/services/launch_tracker_service.dart'; // ✅ NEW: учёт запусков
+import 'analytics/gamification/services/gamification_service.dart'; // ✅ NEW: флаг геймификации
 import 'database/app_database.dart';
 import 'screens/dashboard_screen.dart';
 import 'services/theme_service.dart';
@@ -38,6 +39,11 @@ Future<void> main() async {
   // «частота входов»). Только SharedPreferences, БД не затрагивается.
   // Паттерн идентичен ThemeService / MultitaskingService (load при старте).
   await LaunchTrackerService.recordLaunch();
+
+  // 2.7. ✅ NEW: загрузка флага «Геймификация» из SharedPreferences.
+  // По умолчанию — false (экспериментальная фича, не засоряет UI).
+  // Паттерн идентичен MultitaskingService.load(). БД не затрагивается.
+  await GamificationService.load();
 
   // 3. Инициализация надежной SQLite БД (Drift)
   db = AppDatabase();
