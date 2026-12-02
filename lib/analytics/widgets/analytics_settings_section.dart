@@ -2,12 +2,24 @@
 import 'package:flutter/material.dart';
 
 import '../../database/app_database.dart';
+import '../../widgets/settings_section_header.dart'; // ✅ общий заголовок секций
 import '../screens/analytics_screen.dart';
+import 'beta_badge.dart'; // ✅ плашка «beta»
 
 /// Секция «Аналитика» в настройках.
 ///
 /// ✅ По варианту А: принимает [db] в конструкторе — изоляция слоёв,
 /// аналитика не тянет глобальные переменные из `main.dart`.
+///
+/// ✅ FIX 1: заголовок приведён к общему стилю секций настроек —
+/// вместо кастомного `Padding + Text(titleSmall)` теперь
+/// [SettingsSectionHeader] (как в «Геймификации» / «Биометрии»):
+/// та же иконка слева, `titleMedium + bold`, отступ `SizedBox(8)`.
+/// Справа — [BetaBadge], маркер экспериментальной фичи.
+///
+/// ✅ FIX 2: subtitle получил тот же стиль, что у соседних секций —
+/// `bodySmall` + `outline` (серый, мелкий). Раньше был `bodyMedium`
+/// по умолчанию (тёмный, крупнее) — из-за этого подпись «выбивалась».
 ///
 /// ♻️ ПЕРЕИСПОЛЬЗУЕТ:
 ///  - паттерн оформления секций настроек (карточка + ListTile),
@@ -31,16 +43,13 @@ class AnalyticsSettingsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Text(
-            'Аналитика',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
+        // ✅ Общий заголовок секции + beta-бейдж (было: кастомный Text).
+        const SettingsSectionHeader(
+          title: 'Аналитика',
+          icon: Icons.insights_outlined,
+          trailing: BetaBadge(),
         ),
+        const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
             color: theme.colorScheme.surfaceContainerLow,
@@ -55,7 +64,14 @@ class AnalyticsSettingsSection extends StatelessWidget {
               color: theme.colorScheme.primary,
             ),
             title: const Text('Открыть аналитику'),
-            subtitle: const Text('Твой прогресс, мысли и категории'),
+            // ✅ FIX 2: тот же стиль subtitle, что у «Геймификации» /
+            // «Биометрии» / «Данных» — мелкий серый, не дефолтный тёмный.
+            subtitle: Text(
+              'Твой прогресс, мысли и категории',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.outline,
+              ),
+            ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
               Navigator.of(context).push(
