@@ -1,52 +1,30 @@
 // lib/analytics/gamification/services/gamification_service.dart
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart'; // ✅ ValueNotifier
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../achievements/models/achievement.dart';
 import '../../challenges/models/daily_challenge.dart';
 import '../../models/analytics_snapshot.dart';
+import '../models/achievement_state.dart'; // ✅ FIX: для использования в этом файле
+import 'gamification_flags.dart';         // ✅ флаги (шаг 5)
 
-/// Состояние одной вехи для UI.
+// ✅ Реэкспорт для внешних импортов `gamification_service.dart`:
+// `analytics_screen.dart` и др. продолжают видеть [AchievementState]
+// и [GamificationFlags] без правок.
+// ⚠️ `export` НЕ приносит имена в этот файл — для этого нужен `import`
+// выше (см. FIX).
+export '../models/achievement_state.dart';
+export 'gamification_flags.dart';
+
+/// Сервис геймификации: флаги (через [GamificationFlags]) + расчёт
+/// состояний вех + челлендж дня.
 ///
-/// ✅ Иммутабельная: все поля final. Считается сервисом
-/// ([GamificationService.achievementStates]), рисуется
-/// `AchievementCard` (B2.4).
-///
-/// 🍬 [unlocked] не «снимается» обратно: если однажды достигнуто
-/// (дата в prefs есть), остаётся true даже при падении [currentProgress]
-/// (например, пользователь удалил объекты). Достигнутое не отнимаем.
-///
-/// 📐 Заложено на расширение: добавить `accentColor`, `isNew` — поля
-/// с дефолтом, старые вызовы не переписываются.
-class AchievementState {
-  final Achievement achievement;
-  final int currentProgress;
-  final bool unlocked;
-  final DateTime? firstUnlockedAt;
-
-  const AchievementState({
-    required this.achievement,
-    required this.currentProgress,
-    required this.unlocked,
-    required this.firstUnlockedAt,
-  });
-
-  /// Подпись под описанием:
-  ///  - открыто → «Открыто»;
-  ///  - не открыто → «3 / 10» (текущий прогресс / порог).
-  String get progressText =>
-      unlocked ? 'Открыто' : '$currentProgress / ${achievement.threshold}';
-
-  /// Прогресс 0..1 для визуала. У открытых — 1.0.
-  double get progressRatio {
-    if (unlocked) return 1.0;
-    final t = achievement.threshold;
-    if (t <= 0) return 1.0;
-    return (currentProgress / t).clamp(0.0, 1.0);
-  }
-}
-
-/// Сервис геймификации: флаг + расчёт состояний вех + челлендж дня.
+/// ✅ Вынесено (лимит 180 строк):
+///  - [AchievementState] → `models/achievement_state.dart` (шаг 4);
+///  - флаги (`enabled` / `achievementsEnabled` / `challengeEnabled` /
+///    `load` / миграция) → `services/gamification_flags.dart` (шаг 5).
+///  Этот файл — фасад: оставленное API 100% обратно совместимо,
+///  новых импортов/вызовов у клиентов не требуется.
 ///
 /// ♻️ ПЕРЕИСПОЛЬЗУЕТ ПАТТЕРН `MultitaskingService` / `LaunchTrackerService`:
 /// статический класс, `ValueNotifier` для реактивности, `SharedPreferences`
@@ -59,37 +37,48 @@ class AchievementState {
 ///
 /// 📐 Заложено на расширение (B3):
 ///  - `streakDays` / `todayProgress` для челленджей — сюда же, не в UI;
-///  - доп. флаги (например, «показывать бейджи в dashboard») — отдельные
-///    `ValueNotifier` рядом с [enabled].
+///  - доп. флаги — отдельные `ValueNotifier` в `GamificationFlags`.
 class GamificationService {
   GamificationService._();
 
-  static const String _kEnabled = 'analytics_gamification_enabled';
   static const String _kAchievedPrefix = 'analytics_achieved_at_';
 
-  /// Реактивный флаг «геймификация включена».
-  /// UI подписывается через ValueListenableBuilder (как у MultitaskingService).
-  static final ValueNotifier<bool> enabled = ValueNotifier<bool>(false);
+  // --- ✅ Флаги (делегаты в GamificationFlags) --------------------------
 
-  static bool get isEnabled => enabled.value;
+  /// Агрегат «включён хоть один блок» — обратная совместимость со
+  /// старым единым флагом. Для точечной реактивности на каждую фичу
+  /// использовать [achievementsEnabled] / [challengeEnabled].
+  static ValueNotifier<bool> get enabled => GamificationFlags.enabled;
 
-  /// Загружает флаг из SharedPreferences. Вызывать один раз при старте
-  /// (B2.9 — в main.dart). По умолчанию — false (экспериментальная фича).
-  static Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    enabled.value = prefs.getBool(_kEnabled) ?? false;
-  }
+  /// ✅ Новое: флаг «Достижения» (для шага 7 — отдельный тумблер).
+  static ValueNotifier<bool> get achievementsEnabled =>
+      GamificationFlags.achievementsEnabled;
 
-  /// Переключить флаг. Возвращает новое значение.
-  ///
-  /// ⚠️ В отличие от `MultitaskingService.toggle` — БЕЗ диалогов
-  /// и откатов: флаг не трогает БД, «безопасное» переключение.
-  static Future<bool> toggle(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kEnabled, value);
-    enabled.value = value;
-    return value;
-  }
+  /// ✅ Новое: флаг «Челлендж дня» (для шага 7 — отдельный тумблер).
+  static ValueNotifier<bool> get challengeEnabled =>
+      GamificationFlags.challengeEnabled;
+
+  /// `true`, если включён хотя бы один блок геймификации.
+  static bool get isEnabled => GamificationFlags.isAnyEnabled;
+
+  /// Загружает флаги из SharedPreferences (с миграцией старого ключа).
+  /// Вызывать один раз при старте (B2.9 — в `main.dart`).
+  static Future<void> load() => GamificationFlags.load();
+
+  /// ✅ Старое поведение: ставит ОБА флага в [value].
+  /// Возвращает новое значение. Для раздельного управления —
+  /// [toggleAchievements] / [toggleChallenge].
+  static Future<bool> toggle(bool value) => GamificationFlags.setBoth(value);
+
+  /// ✅ Новое: переключить только «Достижения».
+  static Future<bool> toggleAchievements(bool value) =>
+      GamificationFlags.setAchievements(value);
+
+  /// ✅ Новое: переключить только «Челлендж дня».
+  static Future<bool> toggleChallenge(bool value) =>
+      GamificationFlags.setChallenge(value);
+
+  // --- Расчёт состояний вех / челлендж --------------------------------
 
   /// Челлендж дня — детерминированный выбор по текущей дате
   /// (см. `challenges/models/daily_challenge.dart`). Без хранения,
@@ -131,8 +120,7 @@ class GamificationService {
   ///
   /// Идемпотентно: если дата уже есть — не перезаписывается
   /// (сохраняем «первое» срабатывание). Вызывать после загрузки
-  /// snapshot на экране аналитики (B2.7), чтобы «Открыто 1 декабря»
-  /// не переставлялось при каждом рендере.
+  /// snapshot на экране аналитики (B2.7).
   static Future<void> refreshAchievements(AnalyticsSnapshot snapshot) async {
     final prefs = await SharedPreferences.getInstance();
     final nowMs = DateTime.now().millisecondsSinceEpoch;

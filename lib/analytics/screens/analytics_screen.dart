@@ -17,6 +17,15 @@ import '../widgets/analytics_section_header.dart';          // ok
 
 /// Экран «Аналитика» (вход из настроек).
 ///
+/// ✅ FIX (шаг 8):
+///  - «Запусков» убран визуально (поле `totalLaunches` в
+///    [AnalyticsSnapshot] оставлено — механика `LaunchTrackerService`
+///    не тронута, на будущее);
+///  - «Дней с приложением» растянуто на всю ширину;
+///  - «Челлендж дня» и «Достижения» показываются по ДВУМ независимым
+///    флагам ([GamificationService.challengeEnabled] /
+///    [GamificationService.achievementsEnabled]) — отдельно друг от друга.
+///
 /// ♻️ ПЕРЕИСПОЛЬЗУЕТ:
 ///  - [AnalyticsService] — источник данных;
 ///  - [StatCardWidget] (lib/widgets/stat_card_widget.dart) — карточки метрик;
@@ -25,13 +34,10 @@ import '../widgets/analytics_section_header.dart';          // ok
 ///  - [AnalyticsSectionHeader] / [AnalyticsErrorState] —通用 части экрана;
 ///  - [formatTime] (utils/date_format.dart) — подпись «обновлено в HH:mm»;
 ///  - [GamificationService] + [ChallengeCard] + [AchievementCard] — блоки
-///    геймификации (видны только при включённом флаге).
+///    геймификации (видны по своим флагам).
 ///
 /// 🍬 Пряниковый дизайн: только «что есть», без «что упущено».
 /// Ошибка / пустое состояние — мягкие, без назиданий.
-///
-/// 📐 Геймификация изолирована флагом: выключена — экран как в треке B,
-/// включена — блоки «Челлендж дня» и «Достижения» без перестройки UI.
 class AnalyticsScreen extends StatefulWidget {
   final AppDatabase db;
 
@@ -52,12 +58,15 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     _future = _load();
   }
 
-  /// Загрузка снимка + (если геймификация включена) фиксация дат новых
+  /// Загрузка снимка + (если включены «Достижения») фиксация дат новых
   /// открытых вех в SharedPreferences. refreshAchievements идемпотентен —
   /// не перезаписывает существующие даты.
+  ///
+  /// ✅ FIX: проверяем именно `achievementsEnabled` (вехи относятся
+  /// к достижениям), а не агрегат «включён хоть один блок».
   Future<AnalyticsSnapshot> _load() async {
     final snap = await _service.load();
-    if (GamificationService.isEnabled) {
+    if (GamificationService.achievementsEnabled.value) {
       await GamificationService.refreshAchievements(snap);
     }
     return snap;
@@ -71,13 +80,16 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // ✅ ValueListenableBuilder: включение/выключение геймификации
-    // в настройках перестраивает экран без перезагрузки.
+    // ✅ FIX: два независимых флага вместо одного агрегата — экран
+    // перестраивается при переключении любого из них в настройках.
     return Scaffold(
       appBar: AppBar(title: const Text('Аналитика')),
-      body: ValueListenableBuilder<bool>(
-        valueListenable: GamificationService.enabled,
-        builder: (context, gamificationOn, _) {
+      body: ListenableBuilder(
+        listenable: Listenable.merge([
+          GamificationService.achievementsEnabled,
+          GamificationService.challengeEnabled,
+        ]),
+        builder: (context, _) {
           return RefreshIndicator(
             onRefresh: _refresh,
             child: FutureBuilder<AnalyticsSnapshot>(
@@ -96,7 +108,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 final data = snap.data ?? AnalyticsSnapshot.empty();
                 return _Content(
                   snapshot: data,
-                  showGamification: gamificationOn,
+                  showAchievements:
+                      GamificationService.achievementsEnabled.value,
+                  showChallenge:
+                      GamificationService.challengeEnabled.value,
                 );
               },
             ),
@@ -110,9 +125,15 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 /// Основной контент экрана (снимок уже есть).
 class _Content extends StatelessWidget {
   final AnalyticsSnapshot snapshot;
-  final bool showGamification;
+  // ✅ FIX: два независимых флага вместо одного showGamification.
+  final bool showAchievements;
+  final bool showChallenge;
 
-  const _Content({required this.snapshot, required this.showGamification});
+  const _Content({
+    required this.snapshot,
+    required this.showAchievements,
+    required this.showChallenge,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -121,31 +142,20 @@ class _Content extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // ✅ Геймификация сверху: «Челлендж дня» — что можно сегодня.
-        if (showGamification) ...[
+        // ✅ FIX: «Челлендж дня» показывается по своему флагу.
+        if (showChallenge) ...[
           const AnalyticsSectionHeader('Челлендж дня'),
           ChallengeCard(challenge: GamificationService.todayChallenge()),
           const SizedBox(height: 24),
         ],
 
-        // --- Активность (запуски + дни) ---
+        // --- Активность (только «Дней с приложением», на всю ширину) ---
         const AnalyticsSectionHeader('Активность'),
-        Row(
-          children: [
-            Expanded(
-              child: StatCardWidget(
-                label: 'Запусков',
-                value: '${snapshot.totalLaunches}',
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: StatCardWidget(
-                label: 'Дней с приложением',
-                value: '${snapshot.activeDays}',
-              ),
-            ),
-          ],
+        // ✅ FIX: «Запусков» убран визуально (поле totalLaunches
+        // сохранено в snapshot — механика LaunchTrackerService жива).
+        StatCardWidget(
+          label: 'Дней с приложением',
+          value: '${snapshot.activeDays}',
         ),
         const SizedBox(height: 24),
 
@@ -192,8 +202,9 @@ class _Content extends StatelessWidget {
         const AnalyticsSectionHeader('По категориям'),
         AnalyticsCategoryBreakdown(categories: snapshot.categories),
 
-        // ✅ Геймификация снизу: «Достижения» — витрина прогресса.
-        if (showGamification) ...[
+        // ✅ FIX: «Достижения» показываются по своему флагу (независимо
+        // от «Челленджа дня»).
+        if (showAchievements) ...[
           const SizedBox(height: 24),
           const AnalyticsSectionHeader('Достижения'),
           _AchievementsList(snapshot: snapshot),

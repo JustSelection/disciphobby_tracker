@@ -7,9 +7,13 @@ import 'analytics_bar_chart.dart';
 
 /// Блок аналитики «по категориям».
 ///
+/// ✅ FIX (шаг 9): в `_CategoryCard` сетка 2×2 вместо Row из трёх плиток.
+/// «Завершено» больше не сползает на следующую строку; добавлена
+/// 4-я плитка «Активных» (`category.active`) для симметрии.
+///
 /// ♻️ ПЕРЕИСПОЛЬЗУЕТ:
-///  - [StatCardWidget] (lib/widgets/stat_card_widget.dart) — три ключевые
-///    цифры (объекты / заметки / завершено). Не дублируем стиль.
+///  - [StatCardWidget] (lib/widgets/stat_card_widget.dart) — 4 ключевые
+///    цифры (объекты / заметки / завершено / активных). Не дублируем стиль.
 ///  - [AnalyticsBarChart] — мини-полоса «завершено от общего» на категорию.
 ///
 /// 🍬 Философия «пряников»: пустое состояние — мягкое, без назиданий.
@@ -41,7 +45,7 @@ class AnalyticsCategoryBreakdown extends StatelessWidget {
   }
 }
 
-/// Одна карточка категории: заголовок + 3 цифры + мини-прогресс.
+/// Одна карточка категории: заголовок + 4 цифры (2×2) + мини-прогресс.
 class _CategoryCard extends StatelessWidget {
   final CategoryAnalytics category;
 
@@ -81,7 +85,8 @@ class _CategoryCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          // Три ключевые цифры.
+          // ✅ FIX: Сетка 2×2 — 4 плитки, чтобы «Завершено» не сползало.
+          // Верхний ряд: Объектов / Заметок.
           Row(
             children: [
               Expanded(
@@ -97,11 +102,25 @@ class _CategoryCard extends StatelessWidget {
                   value: '${category.notes}',
                 ),
               ),
-              const SizedBox(width: 8),
+            ],
+          ),
+          const SizedBox(height: 8), // ✅ отступ между рядами
+          // Нижний ряд: Завершено / Активных.
+          Row(
+            children: [
               Expanded(
                 child: StatCardWidget(
                   label: 'Завершено',
                   value: '${category.completed}',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                // ✅ 4-я плитка для симметрии. `category.active` уже есть
+                // в модели `CategoryAnalytics` (поле active).
+                child: StatCardWidget(
+                  label: 'Активных',
+                  value: '${category.active}',
                 ),
               ),
             ],
