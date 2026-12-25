@@ -22,6 +22,17 @@ import '../../database/app_database.dart';
 /// Ручку драга НЕ создаёт сам — принимает готовый `dragHandle` от
 /// вызывающего (например, обёрнутый в `ReorderableDragStartListener`).
 /// Так карточка не знает про `ReorderableListView` — чистая изоляция.
+///
+/// ✅ ИЗМЕНЕНО (фикс layout-бага Журнала B):
+/// `Row(crossAxisAlignment: stretch)` с 4px-спайном заменён на
+/// `Container` с `Border(left: 4px)`. Причина: `Row(stretch)` внутри
+/// `Card` внутри `SliverToBoxAdapter` (unbounded height) требует
+/// tight-constraint по вертикали — получает ∞ →
+/// `BoxConstraints forces an infinite height` → каскад layout-ошибок
+/// → Журнал пустой (привязано к объекту, воспроизводится в архиве).
+/// `Container + Border(left)` не требует tight-constraint, деферит
+/// sizing к потомку → работает в unbounded height.
+/// Визуально идентично: 4px полоса + 10px gap = padding.left 14.
 class JournalNoteCard extends StatelessWidget {
   final JournalNote note;
 
@@ -72,76 +83,78 @@ class JournalNoteCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Цветной корешок раздела.
-            Container(width: 4, color: sectionColor),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildLeadingIcon(context),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (note.title != null && note.title!.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 2),
-                              child: Text(
-                                note.title!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: bodyColor,
-                                  decoration: _isDone
-                                      ? TextDecoration.lineThrough
-                                      : null,
-                                ),
-                              ),
-                            ),
-                          _SpoilerBody(
-                            noteId: note.id,
-                            body: note.body,
-                            isSpoiler: note.isSpoiler,
-                            bodyColor: bodyColor,
-                            isDone: _isDone,
-                          ),
-                          if (note.tags != null && note.tags!.trim().isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: _buildTags(context, note.tags!),
-                            ),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: _buildMeta(context),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (onMore != null)
-                      IconButton(
-                        icon: const Icon(Icons.more_horiz, size: 20),
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: onMore,
-                        tooltip: 'Действия',
-                      ),
-                    // ✅ use_null_aware_elements: if (x != null) x → ?x
-                    // (Dart 3.8+, доступно в проекте, SDK ^3.11.5).
-                    // Семантика идентична: null → элемент не добавляется.
-                    ?dragHandle,
-                  ],
-                ),
-              ),
+        // ✅ ИЗМЕНЕНО (фикс B): Container с Border(left) вместо
+        // Row(stretch) + Container(spine). Визуально идентично:
+        // 4px полоса слева + 10px gap = padding.left 14 (4 border + 10).
+        // В unbounded height (SliverToBoxAdapter) не падает.
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(color: sectionColor, width: 4),
             ),
-          ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildLeadingIcon(context),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (note.title != null && note.title!.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Text(
+                            note.title!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: bodyColor,
+                              decoration: _isDone
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      _SpoilerBody(
+                        noteId: note.id,
+                        body: note.body,
+                        isSpoiler: note.isSpoiler,
+                        bodyColor: bodyColor,
+                        isDone: _isDone,
+                      ),
+                      if (note.tags != null && note.tags!.trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: _buildTags(context, note.tags!),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: _buildMeta(context),
+                      ),
+                    ],
+                  ),
+                ),
+                if (onMore != null)
+                  IconButton(
+                    icon: const Icon(Icons.more_horiz, size: 20),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    onPressed: onMore,
+                    tooltip: 'Действия',
+                  ),
+                // ✅ use_null_aware_elements: if (x != null) x → ?x
+                // (Dart 3.8+, доступно в проекте, SDK ^3.11.5).
+                // Семантика идентична: null → элемент не добавляется.
+                ?dragHandle,
+              ],
+            ),
+          ),
         ),
       ),
     );

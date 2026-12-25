@@ -16,6 +16,16 @@ import 'journal_empty_state.dart';
 /// ⚠️ Автоскролл при драге у краёв экрана не поддерживается
 /// вложенным `ReorderableListView`. Для разделов 5–20 заметок это
 /// не критично; если понадобится — переделаем на кастомный drag.
+///
+/// ✅ ИЗМЕНЕНО (фикс layout-бага Журнала): `ReorderableListView.builder`
+/// с `shrinkWrap: true` внутри `Column` внутри `SliverToBoxAdapter`
+/// ломает layout — `child.hasSize` + каскад NPE, Журнал не отображается
+/// после создания первой заметки (привязано к объекту, воспроизводится
+/// в архиве). Временно отключён drag-reorder (fallback на `Column`).
+///
+/// TODO: переделать на sliver-based подход (`SliverReorderableList`
+/// напрямую, с вставкой slivers в `JournalTabShell`), чтобы вернуть
+/// drag-reorder. Отдельная задача — не в этом фиксе.
 class JournalSectionsList extends StatelessWidget {
   final List<JournalSection> sections;
 
@@ -26,6 +36,10 @@ class JournalSectionsList extends StatelessWidget {
   final Set<int> collapsedSectionIds;
 
   /// Разрешить drag-reorder в пределах раздела.
+  ///
+  /// ✅ ВРЕМЕННО: параметр оставлен для API-совместимости
+  /// (`JournalTabShell` передаёт его), но фактически не используется —
+  /// reorder отключён (см. doc класса).
   final bool allowReorder;
 
   final ValueChanged<JournalNote>? onNoteTap;
@@ -33,6 +47,9 @@ class JournalSectionsList extends StatelessWidget {
   final void Function(JournalNote note, bool value)? onCheckboxToggle;
   final ValueChanged<JournalSection>? onAddNote;
   final void Function(int sectionId, bool collapsed)? onToggleCollapse;
+
+  /// ✅ ВРЕМЕННО: параметр оставлен для API-совместимости, но
+  /// фактически не используется (reorder отключён).
   final void Function(int sectionId, int oldIndex, int newIndex)? onReorder;
 
   const JournalSectionsList({
@@ -90,32 +107,40 @@ class JournalSectionsList extends StatelessWidget {
     );
   }
 
+  /// ✅ ИЗМЕНЕНО (фикс layout-бага): всегда `Column` (fallback).
+  ///
+  /// Оригинал (вернуть после перехода на `SliverReorderableList`):
+  /// ```dart
+  /// if (!allowReorder) {
+  ///   return Column(
+  ///     children: notes
+  ///         .map((n) => _buildNoteCard(section, n, color, index: null))
+  ///         .toList(),
+  ///   );
+  /// }
+  /// return ReorderableListView.builder(
+  ///   shrinkWrap: true,
+  ///   physics: const NeverScrollableScrollPhysics(),
+  ///   buildDefaultDragHandles: false,
+  ///   itemCount: notes.length,
+  ///   onReorderItem: (oldIndex, newIndex) {
+  ///     onReorder?.call(section.id, oldIndex, newIndex);
+  ///   },
+  ///   itemBuilder: (context, index) =>
+  ///       _buildNoteCard(section, notes[index], color, index: index),
+  /// );
+  /// ```
   Widget _buildNotesBlock(
     JournalSection section,
     List<JournalNote> notes,
     Color color,
   ) {
-    if (!allowReorder) {
-      return Column(
-        children: notes
-            .map((n) => _buildNoteCard(section, n, color, index: null))
-            .toList(),
-      );
-    }
-    return ReorderableListView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      buildDefaultDragHandles: false,
-      itemCount: notes.length,
-      // ✅ onReorder → onReorderItem: новый колбэк сам корректирует
-      // newIndex при перетаскивании вниз. Ручная поправка
-      // (if (newIndex > oldIndex) newIndex -= 1) убрана — иначе
-      // получилась бы двойная корректировка (off-by-one).
-      onReorderItem: (oldIndex, newIndex) {
-        onReorder?.call(section.id, oldIndex, newIndex);
-      },
-      itemBuilder: (context, index) =>
-          _buildNoteCard(section, notes[index], color, index: index),
+    // ✅ ВРЕМЕННО: reorder отключён (см. TODO в doc класса).
+    // `index: null` → `dragHandle: null` → карточки без ручки драга.
+    return Column(
+      children: notes
+          .map((n) => _buildNoteCard(section, n, color, index: null))
+          .toList(),
     );
   }
 
@@ -135,6 +160,7 @@ class JournalSectionsList extends StatelessWidget {
           ? null
           : (v) => onCheckboxToggle!(note, v),
       // Ручка драга — только в reorder-режиме; index из itemBuilder.
+      // ✅ Сейчас всегда `index: null` → dragHandle: null (reorder отключён).
       dragHandle: index == null
           ? null
           : ReorderableDragStartListener(
