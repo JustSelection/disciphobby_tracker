@@ -9,6 +9,11 @@ part 'app_database.g.dart';
 
 enum HobbyObjectStatus { queued, active, deferred, completed }
 
+/// ✅ НОВОЕ: тип заметки Журнала.
+/// fact — справочная информация (живёт вечно),
+/// task — действие с чекбоксом (попадает в «Продолжить»).
+enum JournalNoteType { fact, task }
+
 class Categories extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get name => text()();
@@ -20,20 +25,20 @@ class Categories extends Table {
 class HobbyObjects extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get categoryId => integer()();
-  
+
   IntColumn get status => intEnum<HobbyObjectStatus>()
       .withDefault(Constant(HobbyObjectStatus.queued.index))();
-      
+
   TextColumn get name => text()();
   TextColumn get emoji => text()();
   DateTimeColumn get startDate => dateTime().nullable()();
   DateTimeColumn get endDate => dateTime().nullable()();
   TextColumn get reviewText => text().nullable()();
   IntColumn get rating => integer().nullable()();
-  
+
   // ✅ НОВОЕ: Хранит JSON-массив периодов активности для точного подсчета времени
   TextColumn get activePeriods => text().nullable()();
-  
+
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 }
@@ -46,15 +51,66 @@ class Notes extends Table {
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 }
 
-@DriftDatabase(tables: [Categories, HobbyObjects, Notes])
+/// ✅ НОВОЕ: Разделы Журнала (картотека). Принадлежат объекту.
+/// «Входящие» — обычный раздел, создаётся автоматически при необходимости
+/// (см. JournalRepository.ensureInbox) — не отдельная сущность в БД.
+class JournalSections extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get objectId => integer()();
+  TextColumn get name => text()();
+  TextColumn get emoji => text().withDefault(const Constant('📁'))();
+  /// Индекс в палитре из 8 цветов (см. journal_constants.dart).
+  IntColumn get colorIndex => integer().withDefault(const Constant(0))();
+  /// Пользовательский порядок разделов (стрелки ↑↓ в редакторе).
+  IntColumn get order => integer().withDefault(const Constant(0))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// ✅ НОВОЕ: Заметки Журнала (факт или задача). Принадлежат объекту.
+/// Инвариант: заметка живёт в объекте навсегда; архив — только режим
+/// отображения, не миграция данных (см. спеку, разд. 15).
+class JournalNotes extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get objectId => integer()();
+  /// Всегда указывает на раздел; «Входящие» создаётся автоматически.
+  IntColumn get sectionId => integer()();
+  IntColumn get type => intEnum<JournalNoteType>()
+      .withDefault(Constant(JournalNoteType.fact.index))();
+  /// Заголовок опционален (плейсхолдер «Заголовок (необязательно)»).
+  TextColumn get title => text().nullable()();
+  /// Тело — единственное обязательное поле.
+  TextColumn get body => text()();
+  /// Теги через запятую (как вводят в редакторе). Пусто = без тегов.
+  TextColumn get tags => text().nullable()();
+  BoolColumn get isPinned => boolean().withDefault(const Constant(false))();
+  BoolColumn get isReminder => boolean().withDefault(const Constant(false))();
+  BoolColumn get isSpoiler => boolean().withDefault(const Constant(false))();
+  /// Для задач: выполнена ли. Для фактов всегда false.
+  BoolColumn get isCompleted => boolean().withDefault(const Constant(false))();
+  /// Пользовательский порядок (драг в пределах раздела, сортировка «Вручную»).
+  IntColumn get order => integer().withDefault(const Constant(0))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ✅ ИЗМЕНЕНО: добавлены JournalSections и JournalNotes
+@DriftDatabase(tables: [
+  Categories,
+  HobbyObjects,
+  Notes,
+  JournalSections,
+  JournalNotes,
+])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
-  // ✅ УВЕЛИЧЕНО: Версия схемы с 1 до 2
+  // ✅ УВЕЛИЧЕНО: Версия схемы с 2 до 3 (Журнал: разделы + заметки)
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
-  // ✅ НОВОЕ: Стратегия миграции для добавления нового поля без потери данных
+  // ✅ ИЗМЕНЕНО: добавлен блок from < 3. Ветка from < 2 не тронута.
+  // Миграция аддитивная: старые данные и таблицы не затрагиваются.
   @override
   MigrationStrategy get migration {
     return MigrationStrategy(
@@ -65,6 +121,11 @@ class AppDatabase extends _$AppDatabase {
         if (from < 2) {
           // Добавляем новый столбец для существующих баз данных
           await m.addColumn(hobbyObjects, hobbyObjects.activePeriods);
+        }
+        // ✅ НОВОЕ: Журнал — две новые таблицы, данные не трогаем.
+        if (from < 3) {
+          await m.createTable(journalSections);
+          await m.createTable(journalNotes);
         }
       },
     );

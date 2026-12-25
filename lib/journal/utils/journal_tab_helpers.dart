@@ -1,0 +1,153 @@
+// lib/journal/utils/journal_tab_helpers.dart
+import 'package:flutter/material.dart';
+import '../../database/app_database.dart';
+import '../models/journal_toolbar_types.dart';
+import 'journal_constants.dart';
+
+/// ✅ НОВОЕ: pure-функции фильтрации/сортировки/группировки для таба
+/// «Журнал» (шаг 16c). Без состояния, без BuildContext, легко тестируются.
+///
+/// Все операции — идемпотентные, не мутируют входные списки.
+class JournalTabHelpers {
+  JournalTabHelpers._();
+
+  /// Применяет три слоя фильтров: раздел → базовый фильтр → поиск.
+  ///
+  /// - `sectionId` (nullable): null = все разделы
+  /// - `filter`: `JournalFilter` (all/tasks/open/pinned)
+  /// - `query`: поиск по title + body + tags (case-insensitive, trimmed)
+  static List<JournalNote> filterNotes({
+    required List<JournalNote> notes,
+    required JournalFilter filter,
+    required int? sectionId,
+    required String query,
+  }) {
+    final q = query.trim().toLowerCase();
+    return notes.where((n) {
+      // Слой 1: раздел.
+      if (sectionId != null && n.sectionId != sectionId) return false;
+
+      // Слой 2: базовый фильтр-чип.
+      switch (filter) {
+        case JournalFilter.all:
+          break;
+        case JournalFilter.tasks:
+          if (n.type != JournalNoteType.task) return false;
+          break;
+        case JournalFilter.open:
+          if (n.type != JournalNoteType.task || n.isCompleted) return false;
+          break;
+        case JournalFilter.pinned:
+          if (!n.isPinned) return false;
+          break;
+      }
+
+      // Слой 3: поиск (пустой запрос — не фильтрует).
+      if (q.isNotEmpty) {
+        final title = (n.title ?? '').toLowerCase();
+        final body = n.body.toLowerCase();
+        final tags = (n.tags ?? '').toLowerCase();
+        if (!title.contains(q) && !body.contains(q) && !tags.contains(q)) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+  }
+
+  /// Сортировка. Возвращает новый список (не мутирует вход).
+  ///
+  /// - `manual`: по `order` (пользовательский порядок, драг)
+  /// - `newest`: `createdAt` desc
+  /// - `oldest`: `createdAt` asc
+  /// - `alphabet`: по title (если есть) или body, lowercase-compare
+  static List<JournalNote> sortNotes(
+    List<JournalNote> notes,
+    JournalSortOption sort,
+  ) {
+    final copy = List<JournalNote>.from(notes);
+    switch (sort) {
+      case JournalSortOption.manual:
+        copy.sort((a, b) => a.order.compareTo(b.order));
+        break;
+      case JournalSortOption.newest:
+        copy.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        break;
+      case JournalSortOption.oldest:
+        copy.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        break;
+      case JournalSortOption.alphabet:
+        copy.sort((a, b) {
+          final ta = (a.title ?? a.body).toLowerCase();
+          final tb = (b.title ?? b.body).toLowerCase();
+          return ta.compareTo(tb);
+        });
+        break;
+    }
+    return copy;
+  }
+
+  /// Группировка заметок по `sectionId` — для вида «Разделы».
+  static Map<int, List<JournalNote>> groupBySection(List<JournalNote> notes) {
+    final map = <int, List<JournalNote>>{};
+    for (final n in notes) {
+      map.putIfAbsent(n.sectionId, () => <JournalNote>[]).add(n);
+    }
+    return map;
+  }
+
+  /// Счётчики для чипов рейла: sectionId → число заметок в разделе.
+  static Map<int, int> noteCountsBySection(List<JournalNote> notes) {
+    final map = <int, int>{};
+    for (final n in notes) {
+      map[n.sectionId] = (map[n.sectionId] ?? 0) + 1;
+    }
+    return map;
+  }
+
+  /// Открытые задачи для карточки «Продолжить» (B1).
+  /// Спека: `type == task && !isCompleted`.
+  static List<JournalNote> openTasks(List<JournalNote> notes) {
+    return notes
+        .where((n) => n.type == JournalNoteType.task && !n.isCompleted)
+        .toList();
+  }
+
+  /// Факты-напоминания для карточки «Продолжить» (B1).
+  /// Спека: `type == fact && isReminder` (см. анализ шага 15b — 📌 = isReminder).
+  static List<JournalNote> factReminders(List<JournalNote> notes) {
+    return notes
+        .where((n) => n.type == JournalNoteType.fact && n.isReminder)
+        .toList();
+  }
+
+  /// sectionId → Color для карточек/корешков/рейла.
+  static Map<int, Color> colorsBySectionId(List<JournalSection> sections) {
+    return {
+      for (final s in sections) s.id: JournalPalette.byIndex(s.colorIndex),
+    };
+  }
+
+  /// Есть ли активные фильтры (для пустого состояния «Ничего не нашлось»
+  /// и для определения доступности drag-reorder в «Разделах»).
+  static bool hasActiveFilters({
+    required JournalFilter filter,
+    required int? sectionId,
+    required String query,
+  }) {
+    return filter != JournalFilter.all ||
+        sectionId != null ||
+        query.trim().isNotEmpty;
+  }
+
+  /// Русская плюрализация для счётчика задач: 1 задача / 2 задачи / 5 задач.
+  static String pluralTasks(int n) {
+    final mod10 = n % 10;
+    final mod100 = n % 100;
+    if (mod10 == 1 && mod100 != 11) return 'задача';
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+      return 'задачи';
+    }
+    return 'задач';
+  }
+}
