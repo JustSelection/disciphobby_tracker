@@ -2,6 +2,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../database/app_database.dart';
+// ✅ НОВОЕ (28b): утилита русской плюрализации — заменяет inline `_pluralTasks`,
+import '../../utils/russian_plural.dart';
 import 'journal_continue_rows.dart';
 
 /// ✅ НОВОЕ: карточка «Продолжить» (спека разд. 3, B1).
@@ -159,7 +161,8 @@ class _JournalContinueCardState extends State<JournalContinueCard> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
-                      '$taskCount ${_pluralTasks(taskCount)}',
+                      // ✅ ИЗМЕНЕНО (28b): _pluralTasks → pluralTasks
+                      '$taskCount ${pluralTasks(taskCount)}',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -235,17 +238,5 @@ class _JournalContinueCardState extends State<JournalContinueCard> {
       ),
     );
   }
-
-  /// Русская плюрализация: 1 задача / 2 задачи / 5 задач.
-  /// TODO: заменить на `lib/utils/russian_plural.dart` после
-  /// уточнения API (см. анализ шага).
-  static String _pluralTasks(int n) {
-    final mod10 = n % 10;
-    final mod100 = n % 100;
-    if (mod10 == 1 && mod100 != 11) return 'задача';
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
-      return 'задачи';
-    }
-    return 'задач';
-  }
+  // Теперь используется `pluralTasks` из lib/utils/russian_plural.dart.
 }

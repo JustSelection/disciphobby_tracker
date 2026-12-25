@@ -7,6 +7,8 @@ import '../main.dart';
 import '../services/emoji_picker_service.dart';
 import '../widgets/create_note_dialog.dart';
 import 'completion_flow_screen.dart';
+// ✅ НОВОЕ (26b-2): гейт завершения (Журнал — модалка с опциями задач).
+import '../journal/integration/journal_completion_gate.dart';
 
 /// Показывает диалог добавления новой заметки.
 Future<void> showAddNoteDialog({
@@ -28,11 +30,35 @@ Future<void> showAddNoteDialog({
 }
 
 /// Запускает процесс завершения объекта.
+///
+/// ✅ ИЗМЕНЕНО (26b-2): перед `CompletionFlowScreen` — гейт Журнала
+/// (`runJournalCompletionGate`, 26b-1): модалка «Завершить объект?» с
+/// мини-статистикой (дни · заметки · открытые задачи), превью задач,
+/// радио-опциями (отметить все / оставить как есть / превратить в факты)
+/// и успокоением «Журнал переедет в архив вместе с объектом. Ничего не
+/// потеряется» (спека разд. 10, «Сцена I»).
+///
+/// При отмене модалки → возврат (flow не открывается). При подтверждении
+/// → выбор применён к БД (внутри гейта) → как раньше: `Navigator.push`.
 Future<void> startCompletionFlow({
   required BuildContext context,
   required HobbyObject currentObject,
 }) async {
   HapticFeedback.mediumImpact();
+
+  // ✅ НОВОЕ (26b-2): гейт завершения с учётом Журнала.
+  //   - загружает открытые задачи + число заметок + дни активности;
+  //   - показывает модалку (26a);
+  //   - при отмене возвращает false → не открываем CompletionFlowScreen;
+  //   - при подтверждении применяет выбор (markAllDone/leaveAsIs/
+  //     convertToFacts) и возвращает true.
+  final proceed = await runJournalCompletionGate(
+    context: context,
+    db: db,
+    object: currentObject,
+  );
+  if (!proceed || !context.mounted) return;
+
   await Navigator.push(
     context,
     MaterialPageRoute(

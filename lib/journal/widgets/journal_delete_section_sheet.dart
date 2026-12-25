@@ -1,6 +1,9 @@
 // lib/journal/widgets/journal_delete_section_sheet.dart
 import 'package:flutter/material.dart';
 import '../../database/app_database.dart';
+// ✅ НОВОЕ (28c): утилита русской плюрализации — заменяет inline
+// `_pluralNotes` (2 места), консистентно с 28b (`journal_continue_card`).
+import '../../utils/russian_plural.dart';
 import '../utils/journal_constants.dart';
 
 /// ✅ НОВОЕ: выбор действия при удалении раздела (спека разд. 6).
@@ -85,7 +88,8 @@ class _DeleteSectionSheet extends StatelessWidget {
             _option(
               context,
               icon: Icons.drive_file_move_outline,
-              title: 'Перенести $noteCount ${_pluralNotes(noteCount)} во «${JournalInbox.name}»',
+              // ✅ ИЗМЕНЕНО (28c): _pluralNotes → pluralNotes
+              title: 'Перенести $noteCount ${pluralNotes(noteCount)} во «${JournalInbox.name}»',
               subtitle: 'Раздел исчезнет, заметки останутся',
               onTap: () => Navigator.of(context)
                   .pop(SectionDeleteChoice.transferToInbox),
@@ -94,7 +98,8 @@ class _DeleteSectionSheet extends StatelessWidget {
               context,
               icon: Icons.delete_outline,
               title: 'Удалить вместе с заметками',
-              subtitle: '$noteCount ${_pluralNotes(noteCount)} удалятся',
+              // ✅ ИЗМЕНЕНО (28c): _pluralNotes → pluralNotes
+              subtitle: '$noteCount ${pluralNotes(noteCount)} удалятся',
               danger: true,
               onTap: () => Navigator.of(context)
                   .pop(SectionDeleteChoice.deleteWithNotes),
@@ -156,15 +161,6 @@ class _DeleteSectionSheet extends StatelessWidget {
       dense: false,
     );
   }
-
-  /// Русская плюрализация для «заметка»: 1 заметка / 2 заметки / 5 заметок.
-  static String _pluralNotes(int n) {
-    final mod10 = n % 10;
-    final mod100 = n % 100;
-    if (mod10 == 1 && mod100 != 11) return 'заметка';
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
-      return 'заметки';
-    }
-    return 'заметок';
-  }
+  // ✅ УДАЛЕНО (28c): inline `_pluralNotes` (10 строк) + комментарий.
+  // Теперь используется `pluralNotes` из lib/utils/russian_plural.dart.
 }

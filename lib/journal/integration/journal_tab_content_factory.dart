@@ -27,14 +27,19 @@ class JournalTabContentFactory {
   /// - `context` — `BuildContext` родителя (для открытия шитов)
   /// - `db` — `AppDatabase` (передаётся явно — не завязываемся на `main.dart`)
   /// - `objectId` — id активного/завершённого объекта
+  /// - `isArchived` — ✅ НОВОЕ (25a): для завершённого объекта (архивный
+  ///   режим — бирюзовая плашка вместо «Продолжить», спека разд. 11).
+  ///   По умолчанию `false` — старое поведение для активного объекта (24b).
   static Widget build({
     required BuildContext context,
     required AppDatabase db,
     required int objectId,
+    bool isArchived = false,
   }) {
     return JournalTabContent(
       db: db,
       objectId: objectId,
+      isArchived: isArchived,
       // FAB «＋» на табе «Журнал» / «Первая заметка» в пустом состоянии.
       onNewNote: () => JournalSheetOrchestrator.openEditor(
         context, db: db, objectId: objectId,

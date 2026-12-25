@@ -8,6 +8,10 @@ import 'journal_constants.dart';
 /// «Журнал» (шаг 16c). Без состояния, без BuildContext, легко тестируются.
 ///
 /// Все операции — идемпотентные, не мутируют входные списки.
+///
+/// ✅ ИЗМЕНЕНО (28d): удалён `pluralTasks` — дублирование утилиты
+/// `lib/utils/russian_plural.dart` (единый источник плюрализации).
+/// Метод не использовался ни в одном файле (проверено при аудите 28d).
 class JournalTabHelpers {
   JournalTabHelpers._();
 
@@ -140,14 +144,9 @@ class JournalTabHelpers {
         query.trim().isNotEmpty;
   }
 
-  /// Русская плюрализация для счётчика задач: 1 задача / 2 задачи / 5 задач.
-  static String pluralTasks(int n) {
-    final mod10 = n % 10;
-    final mod100 = n % 100;
-    if (mod10 == 1 && mod100 != 11) return 'задача';
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
-      return 'задачи';
-    }
-    return 'задач';
-  }
+  // ✅ УДАЛЕНО (28d): `pluralTasks` (10 строк) + doc-комментарий.
+  // Причина: дублирование `pluralTasks` из lib/utils/russian_plural.dart
+  // (шаг 28a). Метод не использовался ни в одном файле Журнала
+  // (проверено при аудите: journal_tab_shell / journal_tab_ui_actions /
+  // journal_tab_content / шиты / карточки — вызовов нет).
 }
