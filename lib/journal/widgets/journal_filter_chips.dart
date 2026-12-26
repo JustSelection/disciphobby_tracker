@@ -8,6 +8,7 @@ import '../models/journal_toolbar_types.dart';
 /// - фильтры-чипы: Все · Задачи · Открытые · Закреплённые
 /// - сохранённые виды (чипы; активный — с крестиком «×» для удаления)
 /// - чип «＋» — сохранить текущий фильтр как именованный вид
+///   (✅ ИЗМЕНЕНО, 9/9: скрыт по умолчанию — см. `showAddView`)
 ///
 /// Горизонтальный скролл: на узком экране 4 базовых + N сохранённых +
 /// «＋» не влезают в ширину.
@@ -20,6 +21,13 @@ import '../models/journal_toolbar_types.dart';
 /// Неактивный вид — обычный чип (тап = применить), активный — чип с «×»
 /// (тап по крестику = удалить, тап по остальной части = применить
 /// повторно, no-op в родителе).
+///
+/// ✅ ИЗМЕНЕНО (9/9): чип «＋ Вид» скрыт по умолчанию (`showAddView = false`).
+/// Причина: пользовательские виды не имели практического применения —
+/// пользователь создавал имя, но ничего не происходило (нет персистентности,
+/// нет реальной пользы от именованного фильтра). Скрыто до лучших времён.
+/// Флаг `showAddView` — для возврата в фазе 2 (например, когда появится
+/// персистентность + переработанный UI видов).
 class JournalFilterChips extends StatelessWidget {
   /// Текущий базовый фильтр (всегда есть — минимум `JournalFilter.all`).
   final JournalFilter selectedFilter;
@@ -42,6 +50,11 @@ class JournalFilterChips extends StatelessWidget {
   /// Колбэк «＋» — сохранить текущий фильтр как именованный вид.
   final VoidCallback onSaveViewPressed;
 
+  /// ✅ НОВОЕ (9/9): показывать ли чип «＋ Вид».
+  /// По умолчанию `false` — скрыт (см. doc класса). Если в фазе 2
+  /// пользовательские виды вернутся — родитель передаст `true`.
+  final bool showAddView;
+
   const JournalFilterChips({
     super.key,
     required this.selectedFilter,
@@ -51,6 +64,7 @@ class JournalFilterChips extends StatelessWidget {
     required this.onSavedViewSelected,
     required this.onDeleteSavedView,
     required this.onSaveViewPressed,
+    this.showAddView = false,
   });
 
   @override
@@ -98,8 +112,8 @@ class JournalFilterChips extends StatelessWidget {
             );
           }),
 
-          // ---------- «＋» сохранить вид ----------
-          _AddViewChip(onTap: onSaveViewPressed),
+          // ---------- «＋» сохранить вид (скрыт по умолчанию, 9/9) ----------
+          if (showAddView) _AddViewChip(onTap: onSaveViewPressed),
         ],
       ),
     );
@@ -220,6 +234,8 @@ class _SavedViewChip extends StatelessWidget {
 }
 
 /// ✅ Чип «＋» — сохранить текущий фильтр как именованный вид.
+/// Скрыт по умолчанию (`showAddView = false`, 9/9). Класс оставлен для
+/// возврата в фазе 2.
 class _AddViewChip extends StatelessWidget {
   final VoidCallback onTap;
 

@@ -75,7 +75,9 @@ class _SaveViewDialogState extends State<_SaveViewDialog> {
         onSubmitted: (_) => _submit(),
         decoration: InputDecoration(
           labelText: 'Название',
-          hintText: 'Например, «Квесты в работе»',
+          // ✅ ИЗМЕНЕНО (6/9): хинт «Квесты в работе» → «Любимые цитаты»
+          // (книжный аналог, как в 5/9).
+          hintText: 'Например, «Любимые цитаты»',
           errorText: _errorText,
         ),
       ),

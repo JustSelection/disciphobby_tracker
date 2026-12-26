@@ -6,6 +6,8 @@ import '../../database/app_database.dart';
 import '../models/journal_toolbar_types.dart';
 import '../services/journal_repository.dart';
 import '../services/journal_tab_handlers.dart';
+// ✅ НОВОЕ (4/9): JournalInbox — для скрытия пустого «Входящих».
+import '../utils/journal_constants.dart';
 import '../utils/journal_tab_helpers.dart';
 import 'journal_tab_shell.dart';
 import 'journal_tab_ui_actions.dart';
@@ -21,6 +23,17 @@ import 'journal_tab_ui_actions.dart';
 /// SnackBar «Всё закрыто, чистая голова ✓»: детектится по переходу
 /// «открытых задач было > 0 → стало 0» в `_onNotesEmit`. Post-frame,
 /// с `mounted`-guard. Для архивных объектов не показывается.
+///
+/// ✅ ИЗМЕНЕНО (4/9):
+/// - **Свёрнутость по умолчанию**: при первом emit `_onSectionsEmit` все
+///   разделы добавляются в `_collapsedSectionIds`. Новые разделы
+///   (появившиеся после первого emit) — развёрнуты по умолчанию.
+/// - **Скрытие пустого Inbox**: `_visibleSections` — пустой «Входящие»
+///   скрывается из rail/списка (если есть другие разделы); если Inbox
+///   единственный — показывается; если непустой — показывается всегда.
+/// - **Авто-разворот при «＋»**: `_onAddNoteToSection` разворачивает
+///   раздел перед открытием редактора — чтобы после создания заметка
+///   была видна.
 ///
 /// `onStartSelection` (bulk) — не передаётся (фаза 2), кнопка скрыта.
 class JournalTabContent extends StatefulWidget {
@@ -72,6 +85,11 @@ class _JournalTabContentState extends State<JournalTabContent> {
   final Set<int> _collapsedSectionIds = {};
   bool _continueCollapsed = false;
 
+  // ✅ НОВОЕ (4/9): флаг «первый emit разделов».
+  // При первом emit — все разделы сворачиваются (по спеке: пользователь
+  // открывает нужную категорию по необходимости, а не закрывает все).
+  bool _firstSectionsEmit = true;
+
   @override
   void initState() {
     super.initState();
@@ -92,6 +110,8 @@ class _JournalTabContentState extends State<JournalTabContent> {
   }
 
   /// Очищает невалидные id при изменении разделов (удалён раздел).
+  /// ✅ ИЗМЕНЕНО (4/9): первый emit — все разделы сворачиваются;
+  /// последующие — только очистка удалённых (новые разделы развёрнуты).
   void _onSectionsEmit(List<JournalSection> v) {
     if (!mounted) return;
     setState(() {
@@ -100,7 +120,17 @@ class _JournalTabContentState extends State<JournalTabContent> {
           !v.any((s) => s.id == _selectedSectionId)) {
         _selectedSectionId = null;
       }
-      _collapsedSectionIds.removeWhere((id) => !v.any((s) => s.id == id));
+      if (_firstSectionsEmit) {
+        _firstSectionsEmit = false;
+        // ✅ Первый emit: все разделы свёрнуты.
+        _collapsedSectionIds.addAll(v.map((s) => s.id));
+      } else {
+        // ✅ Удаляем из свёрнутых только те, что исчезли из БД.
+        // Новые разделы (созданные после первого emit) не попадают
+        // в свёрнутые → развёрнуты по умолчанию (пользователь только что
+        // создал раздел — видит его пустым + «Добавить заметку»).
+        _collapsedSectionIds.removeWhere((id) => !v.any((s) => s.id == id));
+      }
     });
   }
 
@@ -156,6 +186,36 @@ class _JournalTabContentState extends State<JournalTabContent> {
     _selectedSectionId = null; _activeSavedViewId = null;
   });
 
+  /// ✅ НОВОЕ (4/9): обёртка над `widget.onAddNoteToSection` —
+  /// разворачивает свёрнутый раздел перед открытием редактора,
+  /// чтобы после создания заметка была видна в списке.
+  void _onAddNoteToSection(JournalSection section) {
+    setState(() => _collapsedSectionIds.remove(section.id));
+    widget.onAddNoteToSection(section);
+  }
+
+  /// ✅ НОВОЕ (4/9): видимые разделы для rail/списка.
+  ///
+  /// Логика:
+  /// - Если разделов ≤ 1 — показываем как есть (единственный Inbox
+  ///   показывается, иначе — пустота).
+  /// - Иначе: пустой Inbox (0 заметок) — скрываем (не мозолит глаза).
+  ///   Непустой Inbox — показываем (там данные).
+  ///   Обычные разделы — показываем всегда.
+  List<JournalSection> _visibleSections(
+    List<JournalSection> sections,
+    List<JournalNote> notes,
+  ) {
+    if (sections.length <= 1) return sections;
+    final noteCounts = JournalTabHelpers.noteCountsBySection(notes);
+    return sections.where((s) {
+      final isInbox =
+          s.name == JournalInbox.name && s.emoji == JournalInbox.emoji;
+      if (!isInbox) return true;
+      return (noteCounts[s.id] ?? 0) > 0;
+    }).toList();
+  }
+
   Future<void> _onSaveView() async {
     final v = await JournalTabUiActions.saveViewDialog(
       context,
@@ -177,8 +237,13 @@ class _JournalTabContentState extends State<JournalTabContent> {
 
   @override
   Widget build(BuildContext context) {
+    // ✅ НОВОЕ (4/9): фильтрация видимых разделов (скрытие пустого Inbox).
+    final visibleSections = _visibleSections(
+      _sections ?? const <JournalSection>[],
+      _notes ?? const <JournalNote>[],
+    );
     return JournalTabShell(
-      sections: _sections ?? const <JournalSection>[],
+      sections: visibleSections,
       notes: _notes ?? const <JournalNote>[],
       isArchived: widget.isArchived,
       searchQuery: _searchQuery,
@@ -201,7 +266,8 @@ class _JournalTabContentState extends State<JournalTabContent> {
       onAddSection: widget.onNewSection,
       onManageSections: widget.onManageSections,
       onToggleSectionCollapsed: _onToggleSectionCollapsed,
-      onAddNote: widget.onAddNoteToSection,
+      // ✅ ИЗМЕНЕНО (4/9): _onAddNoteToSection (с авто-разворотом).
+      onAddNote: _onAddNoteToSection,
       onNoteTap: widget.onNoteTap,
       onNoteMore: widget.onNoteMore,
       onCheckboxToggle: _onCheckboxToggle,

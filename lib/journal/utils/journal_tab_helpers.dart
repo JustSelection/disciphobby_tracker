@@ -12,6 +12,10 @@ import 'journal_constants.dart';
 /// ✅ ИЗМЕНЕНО (28d): удалён `pluralTasks` — дублирование утилиты
 /// `lib/utils/russian_plural.dart` (единый источник плюрализации).
 /// Метод не использовался ни в одном файле (проверено при аудите 28d).
+///
+/// ✅ ИЗМЕНЕНО (фикс напоминаний, шаг 1/2): добавлен `reminderTasks` —
+/// для Continue card. `openTasks` оставлен без изменений (все открытые
+/// задачи) — используется бейджем на табе и SnackBar «Всё закрыто».
 class JournalTabHelpers {
   JournalTabHelpers._();
 
@@ -109,11 +113,36 @@ class JournalTabHelpers {
     return map;
   }
 
-  /// Открытые задачи для карточки «Продолжить» (B1).
+  /// Открытые задачи (все, независимо от `isReminder`).
   /// Спека: `type == task && !isCompleted`.
+  ///
+  /// Используется: бейдж на табе «Журнал» (спека разд. 2 — «число открытых
+  /// задач»), SnackBar «Всё закрыто» (16c-2b).
+  ///
+  /// ⚠️ Для Continue card (B1) используется `reminderTasks` — только
+  /// задачи с `isReminder` (фикс напоминаний, шаг 1/2).
   static List<JournalNote> openTasks(List<JournalNote> notes) {
     return notes
         .where((n) => n.type == JournalNoteType.task && !n.isCompleted)
+        .toList();
+  }
+
+  /// ✅ НОВОЕ (фикс напоминаний, шаг 1/2): задачи-напоминания для
+  /// Continue card (B1).
+  ///
+  /// Спека: `type == task && !isCompleted && isReminder` — такое же
+  /// поведение, как у фактов (`factReminders`): поставил маркер
+  /// «Напомнить при старте» → задача в «Продолжить»; снял маркер →
+  /// пропала; выполнил → пропала.
+  ///
+  /// Используется: `JournalTabShell` (16c-1, Continue card).
+  /// Для бейджа и SnackBar остаётся `openTasks` (все открытые задачи).
+  static List<JournalNote> reminderTasks(List<JournalNote> notes) {
+    return notes
+        .where((n) =>
+            n.type == JournalNoteType.task &&
+            !n.isCompleted &&
+            n.isReminder)
         .toList();
   }
 

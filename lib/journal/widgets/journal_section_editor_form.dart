@@ -28,7 +28,8 @@ class JournalSectionNameField extends StatelessWidget {
       textInputAction: TextInputAction.done,
       decoration: InputDecoration(
         labelText: 'Название раздела',
-        hintText: 'Например, «Тайники»',
+        // ✅ ИЗМЕНЕНО (5/9): хинт «Тайники» → «Цитаты» (книжный аналог).
+        hintText: 'Например, «Цитаты»',
         border: const OutlineInputBorder(),
         isDense: true,
         errorText: errorText,
@@ -98,7 +99,8 @@ class JournalEmojiRow extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                'Тап — выбрать из всех Unicode',
+                // ✅ ИЗМЕНЕНО (5/9): убрано «из всех Unicode».
+                'Тап — выбрать эмодзи',
                 style: TextStyle(
                   fontSize: 11,
                   color: cs.onSurfaceVariant,

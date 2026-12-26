@@ -1,8 +1,6 @@
 // lib/journal/widgets/journal_delete_section_sheet.dart
 import 'package:flutter/material.dart';
 import '../../database/app_database.dart';
-// ✅ НОВОЕ (28c): утилита русской плюрализации — заменяет inline
-// `_pluralNotes` (2 места), консистентно с 28b (`journal_continue_card`).
 import '../../utils/russian_plural.dart';
 import '../utils/journal_constants.dart';
 
@@ -19,10 +17,10 @@ enum SectionDeleteChoice { transferToInbox, deleteWithNotes }
 /// - `deleteWithNotes` — «Удалить вместе с заметками»
 /// - `null` — отмена / закрытие
 ///
-/// Если заметок нет (`noteCount == 0`), оба варианта эквивалентны —
-/// показываем ОДИН пункт «Удалить раздел» (без бессмысленного выбора),
-/// возвращает `transferToInbox` (родитель при N==0 не найдёт заметок
-/// для переноса, поведение идентично deleteWithNotes).
+/// ✅ ИЗМЕНЕНО (3/9): «Входящие» с заметками нельзя удалить (вариант «в»).
+/// Пустой Inbox можно удалить. Для пустых разделов возврат `deleteWithNotes`
+/// (а не `transferToInbox`) — чтобы `JournalTabHandlers.deleteSection`
+/// не вызывал `ensureInbox` (который пересоздавал бы Inbox при удалении).
 ///
 /// Undo-тост — на стороне родителя (21c): вызовет
 /// `JournalTabHandlers.deleteSection(transferToInbox: …)`. Лист только
@@ -50,6 +48,12 @@ class _DeleteSectionSheet extends StatelessWidget {
     required this.noteCount,
   });
 
+  /// ✅ НОВОЕ (3/9): признак «Входящих» — системный раздел-буфер.
+  /// Идентификация: имя + эмодзи совпадают с `JournalInbox`. Если
+  /// пользователь переименовал Inbox — он становится обычным разделом.
+  bool get _isInbox =>
+      section.name == JournalInbox.name && section.emoji == JournalInbox.emoji;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -75,20 +79,46 @@ class _DeleteSectionSheet extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   '«${section.emoji} ${section.name}»',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: cs.onSurfaceVariant,
-                  ),
+                  style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                 ),
               ],
             ),
           ),
+          // ✅ НОВОЕ (3/9): «Входящие» с заметками — нельзя удалить.
+          if (_isInbox && hasNotes)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: cs.errorContainer.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline, size: 18, color: cs.error),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Раздел «Входящие» нельзя удалить, пока в нём есть '
+                        'заметки ($noteCount). Сначала перенесите их в другой раздел.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onErrorContainer,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
           // ---------- С заметками: выбор из двух ----------
-          if (hasNotes) ...[
+          else if (hasNotes) ...[
             _option(
               context,
               icon: Icons.drive_file_move_outline,
-              // ✅ ИЗМЕНЕНО (28c): _pluralNotes → pluralNotes
               title: 'Перенести $noteCount ${pluralNotes(noteCount)} во «${JournalInbox.name}»',
               subtitle: 'Раздел исчезнет, заметки останутся',
               onTap: () => Navigator.of(context)
@@ -98,21 +128,23 @@ class _DeleteSectionSheet extends StatelessWidget {
               context,
               icon: Icons.delete_outline,
               title: 'Удалить вместе с заметками',
-              // ✅ ИЗМЕНЕНО (28c): _pluralNotes → pluralNotes
               subtitle: '$noteCount ${pluralNotes(noteCount)} удалятся',
               danger: true,
               onTap: () => Navigator.of(context)
                   .pop(SectionDeleteChoice.deleteWithNotes),
             ),
-          ] else
-            // ---------- Без заметок: один пункт ----------
+          ]
+          // ---------- Без заметок: один пункт ----------
+          // ✅ ИЗМЕНЕНО (3/9): deleteWithNotes вместо transferToInbox —
+          // чтобы не вызывался ensureInbox (не пересоздавался Inbox).
+          else
             _option(
               context,
               icon: Icons.delete_outline,
               title: 'Удалить раздел',
               danger: true,
               onTap: () => Navigator.of(context)
-                  .pop(SectionDeleteChoice.transferToInbox),
+                  .pop(SectionDeleteChoice.deleteWithNotes),
             ),
           const SizedBox(height: 8),
           // Отмена.
@@ -161,6 +193,4 @@ class _DeleteSectionSheet extends StatelessWidget {
       dense: false,
     );
   }
-  // ✅ УДАЛЕНО (28c): inline `_pluralNotes` (10 строк) + комментарий.
-  // Теперь используется `pluralNotes` из lib/utils/russian_plural.dart.
 }

@@ -25,6 +25,13 @@ import 'journal_empty_state.dart';
 /// 2. Toolbar (строка 1) + FilterChips (строка 2) + Rail (строка 3).
 /// 3. Список (Разделы / Лента) ИЛИ пустое состояние.
 /// 4. Отступ снизу (150) под нижнюю кнопку/FAB.
+///
+/// ✅ ИЗМЕНЕНО (фикс напоминаний, шаг 2/2): Continue card получает
+/// `JournalTabHelpers.reminderTasks(notes)` (только задачи с `isReminder`),
+/// а не `openTasks` (все открытые). Теперь задача ведёт себя как факт:
+/// маркер поставил → видна; снял → пропала; выполнил → пропала.
+/// Бейдж на табе и SnackBar «Всё закрыто» остаются на `openTasks` (спека
+/// разд. 2 — все открытые задачи).
 class JournalTabShell extends StatelessWidget {
   final List<JournalSection> sections;
   final List<JournalNote> notes;
@@ -114,7 +121,9 @@ class JournalTabShell extends StatelessWidget {
     final grouped = JournalTabHelpers.groupBySection(sorted);
     final colors = JournalTabHelpers.colorsBySectionId(sections);
     final noteCounts = JournalTabHelpers.noteCountsBySection(notes);
-    final openTasks = JournalTabHelpers.openTasks(notes);
+    // ✅ ИЗМЕНЕНО (фикс напоминаний, шаг 2/2): для Continue card —
+    // только задачи с isReminder (как факты). Не `openTasks` (все открытые).
+    final reminderTasks = JournalTabHelpers.reminderTasks(notes);
     // Спека B1: 1–2 факта-напоминания.
     final facts = JournalTabHelpers.factReminders(notes).take(2).toList();
 
@@ -132,10 +141,16 @@ class JournalTabShell extends StatelessWidget {
     return SliverMainAxisGroup(
       slivers: [
         // B1: «Продолжить» (активный) или архив-плашка.
-        if (!isArchived && (openTasks.isNotEmpty || facts.isNotEmpty))
+        // ✅ ИЗМЕНЕНО (фикс напоминаний, шаг 2/2): условие показа —
+        // по reminderTasks (задачи с isReminder), а не по openTasks.
+        if (!isArchived && (reminderTasks.isNotEmpty || facts.isNotEmpty))
           SliverToBoxAdapter(
             child: JournalContinueCard(
-              openTasks: openTasks,
+              // ✅ ИЗМЕНЕНО (фикс напоминаний, шаг 2/2): в Continue card
+              // передаём reminderTasks. Имя параметра `openTasks` —
+              // публичный API карточки (не переименовываем — обратная
+              // совместимость); семантика теперь «задачи-напоминания».
+              openTasks: reminderTasks,
               factReminders: facts,
               isCollapsed: continueCollapsed,
               onToggleCollapse: onContinueToggle,
