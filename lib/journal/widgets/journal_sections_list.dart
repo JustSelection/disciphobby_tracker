@@ -13,19 +13,24 @@ import 'journal_empty_state.dart';
 /// при `allowReorder` (родитель вычисляет: сорт «Вручную» + фильтров
 /// нет + не bulk).
 ///
-/// ⚠️ Автоскролл при драге у краёв экрана не поддерживается
-/// вложенным `ReorderableListView`. Для разделов 5–20 заметок это
-/// не критично; если понадобится — переделаем на кастомный drag.
+/// ✅ ИЗМЕНЕНО (фикс drag-reorder, sliver-based подход): возвращает
+/// `SliverMainAxisGroup` вместо `Column`. Раньше был `ReorderableListView`
+/// внутри `Column` внутри `SliverToBoxAdapter` — это ломало layout
+/// (`child.hasSize` + каскад NPE, раздел Журнала становился пустым после
+/// создания первой заметки). Теперь — `SliverReorderableList` (sliver,
+/// вставляется прямо в `CustomScrollView`/`SliverMainAxisGroup`):
+/// - нет вложенного scrollable — layout корректный;
+/// - drag через `ReorderableDragStartListener` (ручка `Icons.drag_handle`
+///   в `JournalNoteCard.dragHandle`);
+/// - автоскролл у краёв экрана работает (бонус — закрывает задачу
+///   из шага 11);
+/// - `onReorderItem(oldIndex, newIndex)` — новый callback
+///   `SliverReorderableList` (deprecated `onReorder`), сам корректирует
+///   `newIndex` при перетаскивании вниз — ручная корректировка не нужна.
 ///
-/// ✅ ИЗМЕНЕНО (фикс layout-бага Журнала): `ReorderableListView.builder`
-/// с `shrinkWrap: true` внутри `Column` внутри `SliverToBoxAdapter`
-/// ломает layout — `child.hasSize` + каскад NPE, Журнал не отображается
-/// после создания первой заметки (привязано к объекту, воспроизводится
-/// в архиве). Временно отключён drag-reorder (fallback на `Column`).
-///
-/// TODO: переделать на sliver-based подход (`SliverReorderableList`
-/// напрямую, с вставкой slivers в `JournalTabShell`), чтобы вернуть
-/// drag-reorder. Отдельная задача — не в этом фиксе.
+/// ⚠️ Требует правки в `JournalTabShell`: `JournalSectionsList` теперь
+/// sliver-виджет, его нельзя оборачивать в `SliverToBoxAdapter`.
+/// См. шаг 2/2.
 class JournalSectionsList extends StatelessWidget {
   final List<JournalSection> sections;
 
@@ -36,10 +41,8 @@ class JournalSectionsList extends StatelessWidget {
   final Set<int> collapsedSectionIds;
 
   /// Разрешить drag-reorder в пределах раздела.
-  ///
-  /// ✅ ВРЕМЕННО: параметр оставлен для API-совместимости
-  /// (`JournalTabShell` передаёт его), но фактически не используется —
-  /// reorder отключён (см. doc класса).
+  /// Родитель вычисляет: сорт «Вручную» + вид «Разделы» + фильтров нет
+  /// + не bulk. При `false` — карточки без ручки драга.
   final bool allowReorder;
 
   final ValueChanged<JournalNote>? onNoteTap;
@@ -47,9 +50,6 @@ class JournalSectionsList extends StatelessWidget {
   final void Function(JournalNote note, bool value)? onCheckboxToggle;
   final ValueChanged<JournalSection>? onAddNote;
   final void Function(int sectionId, bool collapsed)? onToggleCollapse;
-
-  /// ✅ ВРЕМЕННО: параметр оставлен для API-совместимости, но
-  /// фактически не используется (reorder отключён).
   final void Function(int sectionId, int oldIndex, int newIndex)? onReorder;
 
   const JournalSectionsList({
@@ -68,79 +68,78 @@ class JournalSectionsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: sections.map(_buildSection).toList(),
-    );
-  }
-
-  Widget _buildSection(JournalSection section) {
-    final isCollapsed = collapsedSectionIds.contains(section.id);
-    final notes = notesBySection[section.id] ?? const <JournalNote>[];
-    final color = JournalPalette.byIndex(section.colorIndex);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        JournalSectionHeader(
-          section: section,
-          noteCount: notes.length,
-          isCollapsed: isCollapsed,
-          color: color,
-          onToggleCollapse: () =>
-              onToggleCollapse?.call(section.id, !isCollapsed),
-          onAddNote: onAddNote == null ? null : () => onAddNote!(section),
-        ),
-        if (!isCollapsed) ...[
-          if (notes.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: JournalEmptyState.sectionIsEmpty(
-                onAdd: () => onAddNote?.call(section),
+    // ✅ ИЗМЕНЕНО (фикс drag-reorder): SliverMainAxisGroup вместо Column.
+    // Вставляется в `CustomScrollView.slivers` напрямую (в JournalTabShell).
+    return SliverMainAxisGroup(
+      slivers: [
+        for (final section in sections) ...[
+          SliverToBoxAdapter(
+            child: JournalSectionHeader(
+              section: section,
+              noteCount: (notesBySection[section.id] ?? const <JournalNote>[]).length,
+              isCollapsed: collapsedSectionIds.contains(section.id),
+              color: JournalPalette.byIndex(section.colorIndex),
+              onToggleCollapse: () => onToggleCollapse?.call(
+                section.id,
+                !collapsedSectionIds.contains(section.id),
               ),
-            )
-          else
-            _buildNotesBlock(section, notes, color),
-          const SizedBox(height: 8),
+              onAddNote: onAddNote == null ? null : () => onAddNote!(section),
+            ),
+          ),
+          if (!collapsedSectionIds.contains(section.id)) ...[
+            _buildNotesSliver(
+              section,
+              notesBySection[section.id] ?? const <JournalNote>[],
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 8)),
+          ],
         ],
       ],
     );
   }
 
-  /// ✅ ИЗМЕНЕНО (фикс layout-бага): всегда `Column` (fallback).
+  /// ✅ ИЗМЕНЕНО (фикс drag-reorder): sliver вместо Column.
   ///
-  /// Оригинал (вернуть после перехода на `SliverReorderableList`):
-  /// ```dart
-  /// if (!allowReorder) {
-  ///   return Column(
-  ///     children: notes
-  ///         .map((n) => _buildNoteCard(section, n, color, index: null))
-  ///         .toList(),
-  ///   );
-  /// }
-  /// return ReorderableListView.builder(
-  ///   shrinkWrap: true,
-  ///   physics: const NeverScrollableScrollPhysics(),
-  ///   buildDefaultDragHandles: false,
-  ///   itemCount: notes.length,
-  ///   onReorderItem: (oldIndex, newIndex) {
-  ///     onReorder?.call(section.id, oldIndex, newIndex);
-  ///   },
-  ///   itemBuilder: (context, index) =>
-  ///       _buildNoteCard(section, notes[index], color, index: index),
-  /// );
-  /// ```
-  Widget _buildNotesBlock(
-    JournalSection section,
-    List<JournalNote> notes,
-    Color color,
-  ) {
-    // ✅ ВРЕМЕННО: reorder отключён (см. TODO в doc класса).
-    // `index: null` → `dragHandle: null` → карточки без ручки драга.
-    return Column(
-      children: notes
-          .map((n) => _buildNoteCard(section, n, color, index: null))
-          .toList(),
+  /// - пустой раздел → `SliverToBoxAdapter(JournalEmptyState.sectionIsEmpty)`;
+  /// - `allowReorder: true` → `SliverReorderableList` (drag через ручку);
+  /// - `allowReorder: false` → `SliverList` (без ручки).
+  Widget _buildNotesSliver(JournalSection section, List<JournalNote> notes) {
+    if (notes.isEmpty) {
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: JournalEmptyState.sectionIsEmpty(
+            onAdd: () => onAddNote?.call(section),
+          ),
+        ),
+      );
+    }
+    final color = JournalPalette.byIndex(section.colorIndex);
+
+    if (allowReorder) {
+      // ✅ SliverReorderableList — drag через ручку (ReorderableDragStartListener
+      // в JournalNoteCard.dragHandle). Автоскролл у краёв экрана работает.
+      return SliverReorderableList(
+        itemCount: notes.length,
+        // ✅ ИЗМЕНЕНО (фикс deprecation): onReorder → onReorderItem.
+        // Новый callback сам корректирует newIndex при перетаскивании
+        // вниз (deprecated after v3.41.0-0.0.pre). Ручная корректировка
+        // (if newIndex > oldIndex) newIndex -= 1 убрана — иначе была бы
+        // двойная (off-by-one).
+        onReorderItem: (oldIndex, newIndex) {
+          onReorder?.call(section.id, oldIndex, newIndex);
+        },
+        itemBuilder: (_, i) =>
+            _buildNoteCard(section, notes[i], color, index: i),
+      );
+    }
+
+    // allowReorder: false — без drag (SliverList).
+    return SliverList(
+      delegate: SliverChildBuilderDelegate(
+        (_, i) => _buildNoteCard(section, notes[i], color, index: null),
+        childCount: notes.length,
+      ),
     );
   }
 
@@ -160,7 +159,6 @@ class JournalSectionsList extends StatelessWidget {
           ? null
           : (v) => onCheckboxToggle!(note, v),
       // Ручка драга — только в reorder-режиме; index из itemBuilder.
-      // ✅ Сейчас всегда `index: null` → dragHandle: null (reorder отключён).
       dragHandle: index == null
           ? null
           : ReorderableDragStartListener(

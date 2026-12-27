@@ -2,22 +2,24 @@
 import 'package:flutter/material.dart';
 import '../../database/app_database.dart';
 import '../models/journal_toolbar_types.dart';
-import '../utils/journal_tab_helpers.dart';
+// ✅ ИЗМЕНЕНО (дробление, шаг 4/4): вычисления → JournalTabComputed;
+// архив-плашка → JournalArchiveBanner; B3 (список/пустое состояние) →
+// JournalListSliver. Импорты journal_tab_helpers / journal_sections_list /
+// journal_flat_list / journal_empty_state убраны — переехали в эти файлы.
+import '../utils/journal_tab_computed.dart';
 import 'journal_continue_card.dart';
 import 'journal_toolbar.dart';
 import 'journal_filter_chips.dart';
 import 'journal_sections_rail.dart';
-import 'journal_sections_list.dart';
-import 'journal_flat_list.dart';
-import 'journal_empty_state.dart';
+import 'journal_archive_banner.dart';
+import 'journal_list_sliver.dart';
 
 /// ✅ НОВОЕ: stateless-сборка таба «Журнал» (спека разд. 3, B).
 ///
 /// Возвращает `SliverMainAxisGroup` — встраивается в общий
 /// `CustomScrollView` вместе с hero и сегментом-контролом (шаг 23).
 ///
-/// Никакого состояния и никаких шитов — только вычисления
-/// (фильтр/сорт/группировка через `JournalTabHelpers`) и сборка UI.
+/// Никакого состояния и никаких шитов — только сборка UI.
 /// Всё состояние и колбэки приходят сверху (из 16c-2).
 ///
 /// Слои сверху вниз (спека B):
@@ -26,9 +28,19 @@ import 'journal_empty_state.dart';
 /// 3. Список (Разделы / Лента) ИЛИ пустое состояние.
 /// 4. Отступ снизу (150) под нижнюю кнопку/FAB.
 ///
+/// ✅ ИЗМЕНЕНО (дробление, шаг 4/4):
+/// - вычисления (фильтр/сорт/группировка/цвета/счётчики/напоминания/флаги)
+///   → `JournalTabComputed.from(...)`;
+/// - архив-плашка → `JournalArchiveBanner` (был `_ArchiveBanner`);
+/// - блок B3 (пустые состояния + выбор вида) → `JournalListSliver`.
+///   Внутри него `JournalSectionsList` теперь вставляется как sliver
+///   напрямую (без `SliverToBoxAdapter`) — это фикс layout-бага
+///   «раздел Журнала становится пустым после создания первой заметки»
+///   и интеграция drag-reorder (`SliverReorderableList`).
+///
 /// ✅ ИЗМЕНЕНО (фикс напоминаний, шаг 2/2): Continue card получает
-/// `JournalTabHelpers.reminderTasks(notes)` (только задачи с `isReminder`),
-/// а не `openTasks` (все открытые). Теперь задача ведёт себя как факт:
+/// `computed.reminderTasks` (только задачи с `isReminder`), а не
+/// `openTasks` (все открытые). Теперь задача ведёт себя как факт:
 /// маркер поставил → видна; снял → пропала; выполнил → пропала.
 /// Бейдж на табе и SnackBar «Всё закрыто» остаются на `openTasks` (спека
 /// разд. 2 — все открытые задачи).
@@ -112,46 +124,34 @@ class JournalTabShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // ---------- Вычисления ----------
-    final filtered = JournalTabHelpers.filterNotes(
-      notes: notes, filter: filter,
-      sectionId: selectedSectionId, query: searchQuery,
+    // ✅ ИЗМЕНЕНО (дробление, шаг 4/4): все вычисления — одним вызовом.
+    // Внутри: фильтр (3 слоя), сортировка, группировка, цвета, счётчики,
+    // reminderTasks (задачи с isReminder), facts (до 2), hasAnyNotes,
+    // hasFilters, allowReorder.
+    final computed = JournalTabComputed.from(
+      sections: sections,
+      notes: notes,
+      filter: filter,
+      sectionId: selectedSectionId,
+      query: searchQuery,
+      sort: sort,
+      viewMode: viewMode,
     );
-    final sorted = JournalTabHelpers.sortNotes(filtered, sort);
-    final grouped = JournalTabHelpers.groupBySection(sorted);
-    final colors = JournalTabHelpers.colorsBySectionId(sections);
-    final noteCounts = JournalTabHelpers.noteCountsBySection(notes);
-    // ✅ ИЗМЕНЕНО (фикс напоминаний, шаг 2/2): для Continue card —
-    // только задачи с isReminder (как факты). Не `openTasks` (все открытые).
-    final reminderTasks = JournalTabHelpers.reminderTasks(notes);
-    // Спека B1: 1–2 факта-напоминания.
-    final facts = JournalTabHelpers.factReminders(notes).take(2).toList();
-
-    final hasAnyNotes = notes.isNotEmpty;
-    final hasFilters = JournalTabHelpers.hasActiveFilters(
-      filter: filter, sectionId: selectedSectionId, query: searchQuery,
-    );
-    // Drag-reorder — только «Ручную» + «Разделы» + без фильтров.
-    final allowReorder =
-        sort == JournalSortOption.manual &&
-        viewMode == JournalViewMode.sections &&
-        !hasFilters;
 
     // ---------- Сборка ----------
     return SliverMainAxisGroup(
       slivers: [
         // B1: «Продолжить» (активный) или архив-плашка.
-        // ✅ ИЗМЕНЕНО (фикс напоминаний, шаг 2/2): условие показа —
-        // по reminderTasks (задачи с isReminder), а не по openTasks.
-        if (!isArchived && (reminderTasks.isNotEmpty || facts.isNotEmpty))
+        // ✅ ИЗМЕНЕНО (фикс напоминаний): условие и данные — из computed.
+        if (!isArchived &&
+            (computed.reminderTasks.isNotEmpty || computed.facts.isNotEmpty))
           SliverToBoxAdapter(
             child: JournalContinueCard(
-              // ✅ ИЗМЕНЕНО (фикс напоминаний, шаг 2/2): в Continue card
-              // передаём reminderTasks. Имя параметра `openTasks` —
-              // публичный API карточки (не переименовываем — обратная
-              // совместимость); семантика теперь «задачи-напоминания».
-              openTasks: reminderTasks,
-              factReminders: facts,
+              // Имя параметра `openTasks` — публичный API карточки
+              // (не переименовываем — обратная совместимость); семантика
+              // теперь «задачи-напоминания».
+              openTasks: computed.reminderTasks,
+              factReminders: computed.facts,
               isCollapsed: continueCollapsed,
               onToggleCollapse: onContinueToggle,
               onTaskTap: onContinueTaskTap,
@@ -159,7 +159,10 @@ class JournalTabShell extends StatelessWidget {
               onFactTap: onContinueFactTap,
             ),
           ),
-        if (isArchived) const SliverToBoxAdapter(child: _ArchiveBanner()),
+        // ✅ ИЗМЕНЕНО (дробление, шаг 4/4): _ArchiveBanner → JournalArchiveBanner
+        // (вынесен в отдельный файл, шаг 2/4).
+        if (isArchived)
+          const SliverToBoxAdapter(child: JournalArchiveBanner()),
         // B2: панель инструментов — три строки в одном sliver.
         SliverToBoxAdapter(
           child: Column(
@@ -185,7 +188,8 @@ class JournalTabShell extends StatelessWidget {
               JournalSectionsRail(
                 sections: sections,
                 selectedSectionId: selectedSectionId,
-                noteCounts: noteCounts,
+                // ✅ ИЗМЕНЕНО (дробление): noteCounts из computed.
+                noteCounts: computed.noteCounts,
                 onSelectSection: onSectionSelected,
                 onAddSection: onAddSection,
                 onManageSections: onManageSections,
@@ -194,88 +198,29 @@ class JournalTabShell extends StatelessWidget {
           ),
         ),
         // B3: список или пустое состояние.
-        if (!hasAnyNotes)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: JournalEmptyState.journalIsEmpty(onAdd: onFirstNote),
-          )
-        else if (sorted.isEmpty && hasFilters)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: JournalEmptyState.filterIsEmpty(onReset: onResetFilters),
-          )
-        else
-          SliverToBoxAdapter(
-            child: viewMode == JournalViewMode.sections
-                ? JournalSectionsList(
-                    sections: sections,
-                    notesBySection: grouped,
-                    collapsedSectionIds: collapsedSectionIds,
-                    allowReorder: allowReorder,
-                    onNoteTap: onNoteTap,
-                    onNoteMore: onNoteMore,
-                    onCheckboxToggle: onCheckboxToggle,
-                    onAddNote: onAddNote,
-                    onToggleCollapse: onToggleSectionCollapsed,
-                    onReorder: onReorder,
-                  )
-                : JournalFlatList(
-                    notes: sorted,
-                    colorsBySectionId: colors,
-                    onNoteTap: onNoteTap,
-                    onNoteMore: onNoteMore,
-                    onCheckboxToggle: onCheckboxToggle,
-                  ),
-          ),
+        // ✅ ИЗМЕНЕНО (дробление, шаг 4/4 + ИНТЕГРАЦИЯ DRAG-REORDER):
+        // 30+ строк (пустые состояния + выбор JournalSectionsList/FlatList)
+        // свёрнуты в один вызов JournalListSliver. Внутри — JournalSectionsList
+        // вставляется как sliver НАПРЯМУЮ (без SliverToBoxAdapter) →
+        // layout-баг «раздел пуст после первой заметки» починен,
+        // drag-reorder (SliverReorderableList) работает.
+        JournalListSliver(
+          computed: computed,
+          sections: sections,
+          collapsedSectionIds: collapsedSectionIds,
+          viewMode: viewMode,
+          onFirstNote: onFirstNote,
+          onResetFilters: onResetFilters,
+          onNoteTap: onNoteTap,
+          onNoteMore: onNoteMore,
+          onCheckboxToggle: onCheckboxToggle,
+          onAddNote: onAddNote,
+          onToggleSectionCollapsed: onToggleSectionCollapsed,
+          onReorder: onReorder,
+        ),
         // Отступ снизу под FAB / нижнюю кнопку.
         const SliverToBoxAdapter(child: SizedBox(height: 150)),
       ],
-    );
-  }
-}
-
-/// ✅ Архив-плашка (спека разд. 11, минимальный вариант).
-/// Бирюзовая подложка + текст. Чип «Незакрытые: N» — фаза 2.
-class _ArchiveBanner extends StatelessWidget {
-  const _ArchiveBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    // Бирюзовый акцент: читаем в light/dark.
-    final bg = isDark
-        ? const Color(0xFF103A3F)
-        : const Color(0xFFDDF4F7);
-    final accent = isDark
-        ? const Color(0xFF7FD9E3)
-        : const Color(0xFF00727D);
-
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.inventory_2_outlined, size: 18, color: accent),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Объект в архиве. Заметки сохранены — можно читать, править и переносить',
-              style: TextStyle(
-                fontSize: 12,
-                color: accent,
-                height: 1.3,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
