@@ -28,9 +28,11 @@ import 'journal_empty_state.dart';
 ///   `SliverReorderableList` (deprecated `onReorder`), сам корректирует
 ///   `newIndex` при перетаскивании вниз — ручная корректировка не нужна.
 ///
-/// ⚠️ Требует правки в `JournalTabShell`: `JournalSectionsList` теперь
-/// sliver-виджет, его нельзя оборачивать в `SliverToBoxAdapter`.
-/// См. шаг 2/2.
+/// ✅ ИЗМЕНЕНО (фикс вёрстки, баг 1): в `_buildNoteCard` вместо
+/// `onMore: ...` передаётся `onLongPress: ...` — меню действий
+/// открывается долгим тапом (кнопка «⋯» убрана из `JournalNoteCard`
+/// на шаге 4/7). Имя параметра `onNoteMore` не переименовываем —
+/// это публичный API (семантика «меню действий», триггер — long-press).
 class JournalSectionsList extends StatelessWidget {
   final List<JournalSection> sections;
 
@@ -154,7 +156,11 @@ class JournalSectionsList extends StatelessWidget {
       note: note,
       sectionColor: color,
       onTap: onNoteTap == null ? null : () => onNoteTap!(note),
-      onMore: onNoteMore == null ? null : () => onNoteMore!(note),
+      // ✅ ИЗМЕНЕНО (фикс вёрстки, баг 1): onMore → onLongPress.
+      // В JournalNoteCard (шаг 4/7) кнопка «⋯» удалена, поле onMore
+      // убрано. Меню действий открывается долгим тапом (InkWell.onLongPress).
+      // Имя колбэка `onNoteMore` — публичный API, не переименовываем.
+      onLongPress: onNoteMore == null ? null : () => onNoteMore!(note),
       onCheckboxToggle: onCheckboxToggle == null
           ? null
           : (v) => onCheckboxToggle!(note, v),

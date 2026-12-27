@@ -17,6 +17,13 @@ import 'journal_note_card.dart';
 ///
 /// Скролл — на стороне родителя (этот виджет — `Column`, встраивается
 /// внутрь общего `CustomScrollView` / `ListView`).
+///
+/// ✅ ИЗМЕНЕНО (фикс вёрстки, баг 1): в `_buildCard` убран `onMore` —
+/// поле удалено из `JournalNoteCard` (шаг 4/7). Меню действий теперь
+/// открывается долгим тапом: `onLongPress: onNoteLongPress ?? onNoteMore`.
+/// Приоритет — `onNoteLongPress` (зарезервирован на фазу 2, bulk-выбор),
+/// fallback — `onNoteMore` (меню действий; так же в `JournalSectionsList`,
+/// шаг 5/7). Параметр `onNoteLongPress` сохранён (обратная совместимость).
 class JournalFlatList extends StatelessWidget {
   final List<JournalNote> notes;
 
@@ -27,6 +34,9 @@ class JournalFlatList extends StatelessWidget {
   final ValueChanged<JournalNote>? onNoteTap;
   final ValueChanged<JournalNote>? onNoteMore;
   final void Function(JournalNote note, bool value)? onCheckboxToggle;
+
+  /// ✅ Резерв на фазу 2 (bulk-выбор по долгому тапу). Сейчас никем не
+  /// передаётся — тогда fallback на `onNoteMore` (меню действий).
   final ValueChanged<JournalNote>? onNoteLongPress;
 
   const JournalFlatList({
@@ -54,17 +64,19 @@ class JournalFlatList extends StatelessWidget {
 
   Widget _buildCard(JournalNote note) {
     final color = colorsBySectionId[note.sectionId] ?? Colors.grey;
+    // ✅ Долгий тап: меню действий. Приоритет — onNoteLongPress
+    // (зарезервирован на фазу 2 — bulk-выбор), fallback — onNoteMore
+    // (меню действий; так же в JournalSectionsList, шаг 5/7).
+    final ValueChanged<JournalNote>? longPress = onNoteLongPress ?? onNoteMore;
     return JournalNoteCard(
       key: ValueKey('flat_note_${note.id}'),
       note: note,
       sectionColor: color,
       onTap: onNoteTap == null ? null : () => onNoteTap!(note),
-      onMore: onNoteMore == null ? null : () => onNoteMore!(note),
       onCheckboxToggle: onCheckboxToggle == null
           ? null
           : (v) => onCheckboxToggle!(note, v),
-      onLongPress:
-          onNoteLongPress == null ? null : () => onNoteLongPress!(note),
+      onLongPress: longPress == null ? null : () => longPress(note),
       // dragHandle отсутствует — драг в «Ленте» запрещён по спеке.
     );
   }

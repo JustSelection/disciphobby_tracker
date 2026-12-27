@@ -16,6 +16,14 @@ import 'journal_constants.dart';
 /// ✅ ИЗМЕНЕНО (фикс напоминаний, шаг 1/2): добавлен `reminderTasks` —
 /// для Continue card. `openTasks` оставлен без изменений (все открытые
 /// задачи) — используется бейджем на табе и SnackBar «Всё закрыто».
+///
+/// ✅ ИЗМЕНЕНО (баг 2 — сортировка, шаг 7/7): `sortNotes` — вторичный
+/// ключ `id` при равных `createdAt` (или `title`/`body` для alphabet).
+/// `List.sort` в Dart нестабильная (Introsort) — при равных датах
+/// (точность `CURRENT_TIMESTAMP` в Drift до секунды) порядок был
+/// случайным («Новые» вразнобой). Теперь — детерминированный: при
+/// равных датах `id` desc для `newest`, `id` asc для `oldest`, `id` asc
+/// для `alphabet`.
 class JournalTabHelpers {
   JournalTabHelpers._();
 
@@ -66,9 +74,14 @@ class JournalTabHelpers {
   /// Сортировка. Возвращает новый список (не мутирует вход).
   ///
   /// - `manual`: по `order` (пользовательский порядок, драг)
-  /// - `newest`: `createdAt` desc
-  /// - `oldest`: `createdAt` asc
-  /// - `alphabet`: по title (если есть) или body, lowercase-compare
+  /// - `newest`: `createdAt` desc, при равенстве — `id` desc
+  /// - `oldest`: `createdAt` asc, при равенстве — `id` asc
+  /// - `alphabet`: по title (если есть) или body, lowercase-compare,
+  ///   при равенстве — `id` asc
+  ///
+  /// ✅ ИЗМЕНЕНО (баг 2, шаг 7/7): вторичный ключ `id` — фикс
+  /// нестабильности `List.sort` при равных `createdAt` (точность до
+  /// секунды → несколько заметок с одинаковой датой → случайный порядок).
   static List<JournalNote> sortNotes(
     List<JournalNote> notes,
     JournalSortOption sort,
@@ -79,16 +92,26 @@ class JournalTabHelpers {
         copy.sort((a, b) => a.order.compareTo(b.order));
         break;
       case JournalSortOption.newest:
-        copy.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        // ✅ createdat desc → id desc (свежие сверху при равных датах).
+        copy.sort((a, b) {
+          final c = b.createdAt.compareTo(a.createdAt);
+          return c != 0 ? c : b.id.compareTo(a.id);
+        });
         break;
       case JournalSortOption.oldest:
-        copy.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        // ✅ createdat asc → id asc (старые сверху при равных датах).
+        copy.sort((a, b) {
+          final c = a.createdAt.compareTo(b.createdAt);
+          return c != 0 ? c : a.id.compareTo(b.id);
+        });
         break;
       case JournalSortOption.alphabet:
+        // ✅ title/body lowercase asc → id asc (детерминированно).
         copy.sort((a, b) {
           final ta = (a.title ?? a.body).toLowerCase();
           final tb = (b.title ?? b.body).toLowerCase();
-          return ta.compareTo(tb);
+          final c = ta.compareTo(tb);
+          return c != 0 ? c : a.id.compareTo(b.id);
         });
         break;
     }
