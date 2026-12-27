@@ -9,6 +9,8 @@ import '../widgets/add_object_dialog.dart';
 import '../widgets/category_app_bar.dart';
 import '../widgets/category_body_sliver.dart';
 import '../widgets/edit_category_dialog.dart';
+// ✅ НОВОЕ (5/5): диалог опций экспорта (чекбоксы «Мысли»/«Журнал» + копировать/поделиться).
+import '../widgets/export_options_dialog.dart';
 import '../main.dart';
 
 /// Экран категории — центр управления хобби (Сцена 3).
@@ -57,10 +59,44 @@ class _CategoryScreenState extends State<CategoryScreen> {
     }
   }
 
+  /// ✅ ИЗМЕНЕНО (5/5): сначала диалог опций экспорта (чекбоксы
+  /// «Мысли из дневника» / «Журнал» + выбор «Копировать» или «Поделиться»).
+  /// При отмене (тап по фону / «Отмена») — ничего не происходит.
+  /// При «Поделиться» — `ExportService.exportCategory` (файл + Share).
+  /// При «Копировать» — `copyCategoryReportToClipboard` + snackbar.
+  /// При дефолтных чекбоксах (выкл) — отчёт **байт-в-байт** как раньше.
   Future<void> _exportCategory(List<HobbyObject> allObjects) async {
     HapticFeedback.mediumImpact();
+
+    // ✅ НОВОЕ (5/5): диалог опций. null — отмена.
+    final result = await showExportOptionsDialog(context);
+    if (result == null || !mounted) return;
+
     try {
-      await ExportService.exportCategory(widget.category, allObjects);
+      if (result.action == ExportAction.copy) {
+        // ✅ Копировать в буфер (без файла и без Share).
+        await ExportService.copyCategoryReportToClipboard(
+          widget.category,
+          allObjects,
+          db: db,
+          includeNotes: result.includeNotes,
+          includeJournal: result.includeJournal,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Отчёт скопирован в буфер обмена')),
+          );
+        }
+      } else {
+        // ✅ Поделиться файлом (как раньше + флаги).
+        await ExportService.exportCategory(
+          widget.category,
+          allObjects,
+          db: db,
+          includeNotes: result.includeNotes,
+          includeJournal: result.includeJournal,
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
