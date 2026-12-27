@@ -44,10 +44,27 @@ import 'journal_list_sliver.dart';
 /// маркер поставил → видна; снял → пропала; выполнил → пропала.
 /// Бейдж на табе и SnackBar «Всё закрыто» остаются на `openTasks` (спека
 /// разд. 2 — все открытые задачи).
+///
+/// ✅ ИЗМЕНЕНО (6/10): добавлен параметр [showAdvancedTools].
+/// При `false` (стандартный режим «Журнал → Доп. инструменты ВЫКЛ»):
+///  - тулбар (поиск/сорт/вид/«Выбрать») и фильтр-чипы НЕ рендерятся;
+///  - рейл разделов — только кнопки «＋» и «⚙» (пустой `sections`);
+///  - вычисления форсируются: `filter=all`, `sectionId=null`, `query=''`,
+///    `sort=manual`, `viewMode=sections` (страховка + гарантия, что
+///    «Лента»/поиск/сорт не просочатся);
+///  - `JournalListSliver` получает `viewMode: sections` — только «Разделы».
+/// Continue card, архив-плашка, список, отступ — остаются как есть.
 class JournalTabShell extends StatelessWidget {
   final List<JournalSection> sections;
   final List<JournalNote> notes;
   final bool isArchived;
+
+  /// ✅ НОВОЕ (6/10): флаг «Дополнительные инструменты».
+  /// `true` — продвинутый режим (тулбар, фильтр-чипы, рейл с чипами).
+  /// `false` — стандартный (только разделы + заметки; рейл — кнопки).
+  /// Дефолт `true` — обратная совместимость; `JournalTabContent` передаёт
+  /// явно `_showAdvancedTools` (стартует с `false` из SharedPreferences).
+  final bool showAdvancedTools;
 
   // Состояние (готовое к отображению)
   final String searchQuery;
@@ -120,22 +137,26 @@ class JournalTabShell extends StatelessWidget {
     required this.onResetFilters,
     required this.onFirstNote,
     this.onStartSelection,
+    // ✅ НОВОЕ (6/10): дефолт `true` — обратная совместимость для любых
+    // старых вызовов (не передающих параметр). `JournalTabContent` передаёт
+    // `_showAdvancedTools` явно (стартует с `false` — стандартный режим).
+    this.showAdvancedTools = true,
   });
 
   @override
   Widget build(BuildContext context) {
-    // ✅ ИЗМЕНЕНО (дробление, шаг 4/4): все вычисления — одним вызовом.
-    // Внутри: фильтр (3 слоя), сортировка, группировка, цвета, счётчики,
-    // reminderTasks (задачи с isReminder), facts (до 2), hasAnyNotes,
-    // hasFilters, allowReorder.
+    // ✅ ИЗМЕНЕНО (6/10): в стандартном режиме форсируем «пустые»
+    // значения — гарантия, что фильтр/поиск/сорт/вид не повлияют на
+    // вычисления (state в JournalTabContent уже сброшен при выключении
+    // флага через `_resetToStandard`, но double-check здесь не лишний).
     final computed = JournalTabComputed.from(
       sections: sections,
       notes: notes,
-      filter: filter,
-      sectionId: selectedSectionId,
-      query: searchQuery,
-      sort: sort,
-      viewMode: viewMode,
+      filter: showAdvancedTools ? filter : JournalFilter.all,
+      sectionId: showAdvancedTools ? selectedSectionId : null,
+      query: showAdvancedTools ? searchQuery : '',
+      sort: showAdvancedTools ? sort : JournalSortOption.manual,
+      viewMode: showAdvancedTools ? viewMode : JournalViewMode.sections,
     );
 
     // ---------- Сборка ----------
@@ -164,29 +185,37 @@ class JournalTabShell extends StatelessWidget {
         if (isArchived)
           const SliverToBoxAdapter(child: JournalArchiveBanner()),
         // B2: панель инструментов — три строки в одном sliver.
+        // ✅ ИЗМЕНЕНО (6/10): в стандартном режиме Toolbar и FilterChips
+        // скрыты; Rail остаётся, но с пустым списком разделов (только
+        // кнопки «＋» и «⚙» — ответ №2 «иконка настроек и плюсик»).
         SliverToBoxAdapter(
           child: Column(
             children: [
-              JournalToolbar(
-                searchQuery: searchQuery,
-                onSearchChanged: onSearchChanged,
-                sort: sort,
-                onSortChanged: onSortChanged,
-                viewMode: viewMode,
-                onViewModeChanged: onViewModeChanged,
-                onStartSelection: onStartSelection,
-              ),
-              JournalFilterChips(
-                selectedFilter: filter,
-                onFilterChanged: onFilterChanged,
-                savedViews: savedViews,
-                activeSavedViewId: activeSavedViewId,
-                onSavedViewSelected: onSavedViewSelected,
-                onDeleteSavedView: onDeleteSavedView,
-                onSaveViewPressed: onSaveViewPressed,
-              ),
+              if (showAdvancedTools)
+                JournalToolbar(
+                  searchQuery: searchQuery,
+                  onSearchChanged: onSearchChanged,
+                  sort: sort,
+                  onSortChanged: onSortChanged,
+                  viewMode: viewMode,
+                  onViewModeChanged: onViewModeChanged,
+                  onStartSelection: onStartSelection,
+                ),
+              if (showAdvancedTools)
+                JournalFilterChips(
+                  selectedFilter: filter,
+                  onFilterChanged: onFilterChanged,
+                  savedViews: savedViews,
+                  activeSavedViewId: activeSavedViewId,
+                  onSavedViewSelected: onSavedViewSelected,
+                  onDeleteSavedView: onDeleteSavedView,
+                  onSaveViewPressed: onSaveViewPressed,
+                ),
+              // ✅ ИЗМЕНЕНО (6/10): в стандартном — пустой список разделов
+              // (рейл показывает только «＋» и «⚙», без чипов).
               JournalSectionsRail(
-                sections: sections,
+                sections:
+                    showAdvancedTools ? sections : const <JournalSection>[],
                 selectedSectionId: selectedSectionId,
                 // ✅ ИЗМЕНЕНО (дробление): noteCounts из computed.
                 noteCounts: computed.noteCounts,
@@ -208,7 +237,10 @@ class JournalTabShell extends StatelessWidget {
           computed: computed,
           sections: sections,
           collapsedSectionIds: collapsedSectionIds,
-          viewMode: viewMode,
+          // ✅ ИЗМЕНЕНО (6/10): в стандартном режиме — только «Разделы»
+          // (без «Ленты»). `computed` уже посчитан с `viewMode: sections`
+          // → `allowReorder = true` (manual + sections + без фильтров).
+          viewMode: showAdvancedTools ? viewMode : JournalViewMode.sections,
           onFirstNote: onFirstNote,
           onResetFilters: onResetFilters,
           onNoteTap: onNoteTap,

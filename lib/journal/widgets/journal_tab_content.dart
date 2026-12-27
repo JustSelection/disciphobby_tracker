@@ -6,11 +6,26 @@ import '../../database/app_database.dart';
 import '../models/journal_toolbar_types.dart';
 import '../services/journal_repository.dart';
 import '../services/journal_tab_handlers.dart';
+// ✅ НОВОЕ (5/4-4): флаг «Дополнительные инструменты» (сервис SharedPreferences).
+import '../services/journal_settings_service.dart';
 // ✅ НОВОЕ (4/9): JournalInbox — для скрытия пустого «Входящих».
 import '../utils/journal_constants.dart';
 import '../utils/journal_tab_helpers.dart';
 import 'journal_tab_shell.dart';
 import 'journal_tab_ui_actions.dart';
+
+// ✅ НОВОЕ (5/4-4, дробление): логика разнесена на 3 part-файла:
+//   - state_mixin    — UI-поля + флаг «Доп. инструменты» + reset;
+//   - emits_mixin    — drift-подписки + emit-обработчики + _visibleSections;
+//   - handlers_mixin — UI-хендлеры (onSearchChanged, onSortChanged, …).
+// Все три — `part of 'journal_tab_content.dart'`. Приватные поля доступны
+// между part-файлами (общая библиотека) — инкапсуляция сохранена.
+// ✅ ИЗМЕНЕНО (fix-on): порядок part-директив = порядку `with`-clause
+// (state → emits → handlers). handlers в своём `on`-clause требует emits
+// (для `_notes`), поэтому emits должен применяться ДО handlers.
+part 'journal_tab_content_state_mixin.dart';
+part 'journal_tab_content_emits_mixin.dart';
+part 'journal_tab_content_handlers_mixin.dart';
 
 /// ✅ НОВОЕ: контроллер состояния таба «Журнал» (спека разд. 3, B).
 ///
@@ -34,6 +49,17 @@ import 'journal_tab_ui_actions.dart';
 /// - **Авто-разворот при «＋»**: `_onAddNoteToSection` разворачивает
 ///   раздел перед открытием редактора — чтобы после создания заметка
 ///   была видна.
+///
+/// ✅ ИЗМЕНЕНО (5/4-4): класс стал тонким — состояние/хендлеры/emits
+/// вынесены в 3 mixin'а (part-файлы). Здесь остались: сервисы (`_repo`,
+/// `_handlers`), подписки (`_sectionsSub`, `_notesSub`), `initState`,
+/// `dispose`, `build`.
+///
+/// ✅ ИЗМЕНЕНО (fix-on): порядок `with` — `state, emits, handlers`
+/// (emits ДО handlers). Обоснование: `handlers_mixin` в своём `on`-clause
+/// требует `emits_mixin` (для доступа к `_notes` в `_onReorder`).
+/// При обратном порядке анализатор ругался `mixin_of_non_class` на
+/// handlers_mixin.
 ///
 /// `onStartSelection` (bulk) — не передаётся (фаза 2), кнопка скрыта.
 class JournalTabContent extends StatefulWidget {
@@ -66,29 +92,24 @@ class JournalTabContent extends StatefulWidget {
   State<JournalTabContent> createState() => _JournalTabContentState();
 }
 
-class _JournalTabContentState extends State<JournalTabContent> {
+class _JournalTabContentState extends State<JournalTabContent>
+    with
+        _JournalTabContentStateMixin,
+        // ✅ ИЗМЕНЕНО (fix-on): emits ДО handlers. handlers.on требует
+        // emits (для `_notes` в `_onReorder`). Обратный порядок даёт
+        // `mixin_of_non_class` на handlers_mixin.
+        _JournalTabContentEmitsMixin,
+        _JournalTabContentHandlersMixin {
+  // ---------- Сервисы и подписки (остаются в этом файле) ----------
+
   late final JournalRepository _repo;
+  // ✅ ИЗМЕНЕНО (fix-override): реализует abstract-геттер `_handlers`
+  // из `_JournalTabContentHandlersMixin` (добавлен на шаге B) — нужен
+  // `@override` (иначе `annotate_overrides`).
+  @override
   late final JournalTabHandlers _handlers;
   StreamSubscription<List<JournalSection>>? _sectionsSub;
   StreamSubscription<List<JournalNote>>? _notesSub;
-  List<JournalSection>? _sections;
-  List<JournalNote>? _notes;
-  int _prevOpenCount = 0;
-
-  String _searchQuery = '';
-  JournalSortOption _sort = JournalSortOption.manual;
-  JournalViewMode _viewMode = JournalViewMode.sections;
-  JournalFilter _filter = JournalFilter.all;
-  int? _selectedSectionId;
-  String? _activeSavedViewId;
-  final List<JournalSavedView> _savedViews = [];
-  final Set<int> _collapsedSectionIds = {};
-  bool _continueCollapsed = false;
-
-  // ✅ НОВОЕ (4/9): флаг «первый emit разделов».
-  // При первом emit — все разделы сворачиваются (по спеке: пользователь
-  // открывает нужную категорию по необходимости, а не закрывает все).
-  bool _firstSectionsEmit = true;
 
   @override
   void initState() {
@@ -107,133 +128,21 @@ class _JournalTabContentState extends State<JournalTabContent> {
           ..where((t) => t.objectId.equals(widget.objectId)))
         .watch()
         .listen(_onNotesEmit);
-  }
-
-  /// Очищает невалидные id при изменении разделов (удалён раздел).
-  /// ✅ ИЗМЕНЕНО (4/9): первый emit — все разделы сворачиваются;
-  /// последующие — только очистка удалённых (новые разделы развёрнуты).
-  void _onSectionsEmit(List<JournalSection> v) {
-    if (!mounted) return;
-    setState(() {
-      _sections = v;
-      if (_selectedSectionId != null &&
-          !v.any((s) => s.id == _selectedSectionId)) {
-        _selectedSectionId = null;
-      }
-      if (_firstSectionsEmit) {
-        _firstSectionsEmit = false;
-        // ✅ Первый emit: все разделы свёрнуты.
-        _collapsedSectionIds.addAll(v.map((s) => s.id));
-      } else {
-        // ✅ Удаляем из свёрнутых только те, что исчезли из БД.
-        // Новые разделы (созданные после первого emit) не попадают
-        // в свёрнутые → развёрнуты по умолчанию (пользователь только что
-        // создал раздел — видит его пустым + «Добавить заметку»).
-        _collapsedSectionIds.removeWhere((id) => !v.any((s) => s.id == id));
-      }
-    });
-  }
-
-  /// Обновляет заметки + детектит «Всё закрыто» → SnackBar.
-  void _onNotesEmit(List<JournalNote> v) {
-    if (!mounted) return;
-    final open = JournalTabHelpers.openTasks(v).length;
-    final prev = _prevOpenCount;
-    _prevOpenCount = open;
-    setState(() => _notes = v);
-    if (prev > 0 && open == 0 && !widget.isArchived) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
-          content: Text('Всё закрыто, чистая голова ✓'),
-          duration: Duration(seconds: 2),
-        ));
-      });
-    }
+    // ✅ НОВОЕ (5/4-4): подписка на флаг «Доп. инструменты» + первичная
+    // загрузка из SharedPreferences (идемпотентно — no-op, если main() уже
+    // вызвал). Флаг читается в КАЖДОМ initState (важно: JournalTabContent
+    // пересоздаётся при переключении табов — известное ограничение).
+    _initAdvancedToolsSubscription();
   }
 
   @override
   void dispose() {
+    // ✅ НОВОЕ (5/4-4): отписка от флага «Доп. инструменты».
+    _disposeAdvancedToolsSubscription();
     _sectionsSub?.cancel();
     _notesSub?.cancel();
     super.dispose();
   }
-
-  void _clearActiveView() {
-    if (_activeSavedViewId != null) _activeSavedViewId = null;
-  }
-
-  void _onSearchChanged(String v) => setState(() { _searchQuery = v; _clearActiveView(); });
-  void _onSortChanged(JournalSortOption v) => setState(() { _sort = v; _clearActiveView(); });
-  void _onViewModeChanged(JournalViewMode v) => setState(() { _viewMode = v; _clearActiveView(); });
-  void _onFilterChanged(JournalFilter v) => setState(() { _filter = v; _clearActiveView(); });
-  void _onSectionSelected(int? v) => setState(() { _selectedSectionId = v; _clearActiveView(); });
-  void _onToggleSectionCollapsed(int id, bool c) => setState(() {
-    if (c) { _collapsedSectionIds.add(id); } else { _collapsedSectionIds.remove(id); }
-  });
-  void _onContinueToggle() => setState(() => _continueCollapsed = !_continueCollapsed);
-  void _onSavedViewSelected(JournalSavedView v) => setState(() {
-    _filter = v.filter; _sort = v.sort; _viewMode = v.view;
-    _selectedSectionId = v.sectionId; _searchQuery = v.query;
-    _activeSavedViewId = v.id;
-  });
-  void _onDeleteSavedView(String id) => setState(() {
-    _savedViews.removeWhere((x) => x.id == id);
-    if (_activeSavedViewId == id) _activeSavedViewId = null;
-  });
-  void _onResetFilters() => setState(() {
-    _searchQuery = ''; _filter = JournalFilter.all;
-    _selectedSectionId = null; _activeSavedViewId = null;
-  });
-
-  /// ✅ НОВОЕ (4/9): обёртка над `widget.onAddNoteToSection` —
-  /// разворачивает свёрнутый раздел перед открытием редактора,
-  /// чтобы после создания заметка была видна в списке.
-  void _onAddNoteToSection(JournalSection section) {
-    setState(() => _collapsedSectionIds.remove(section.id));
-    widget.onAddNoteToSection(section);
-  }
-
-  /// ✅ НОВОЕ (4/9): видимые разделы для rail/списка.
-  ///
-  /// Логика:
-  /// - Если разделов ≤ 1 — показываем как есть (единственный Inbox
-  ///   показывается, иначе — пустота).
-  /// - Иначе: пустой Inbox (0 заметок) — скрываем (не мозолит глаза).
-  ///   Непустой Inbox — показываем (там данные).
-  ///   Обычные разделы — показываем всегда.
-  List<JournalSection> _visibleSections(
-    List<JournalSection> sections,
-    List<JournalNote> notes,
-  ) {
-    if (sections.length <= 1) return sections;
-    final noteCounts = JournalTabHelpers.noteCountsBySection(notes);
-    return sections.where((s) {
-      final isInbox =
-          s.name == JournalInbox.name && s.emoji == JournalInbox.emoji;
-      if (!isInbox) return true;
-      return (noteCounts[s.id] ?? 0) > 0;
-    }).toList();
-  }
-
-  Future<void> _onSaveView() async {
-    final v = await JournalTabUiActions.saveViewDialog(
-      context,
-      filter: _filter, sort: _sort, view: _viewMode,
-      sectionId: _selectedSectionId, query: _searchQuery,
-    );
-    if (v != null && mounted) setState(() => _savedViews.add(v));
-  }
-
-  Future<void> _onCheckboxToggle(JournalNote n, bool v) =>
-      _handlers.toggleCompleted(n.id, v);
-
-  Future<void> _onReorder(int sid, int old, int neu) =>
-      JournalTabUiActions.reorder(
-        handlers: _handlers,
-        allNotes: _notes ?? const <JournalNote>[],
-        sectionId: sid, oldIndex: old, newIndex: neu,
-      );
 
   @override
   Widget build(BuildContext context) {
@@ -246,6 +155,10 @@ class _JournalTabContentState extends State<JournalTabContent> {
       sections: visibleSections,
       notes: _notes ?? const <JournalNote>[],
       isArchived: widget.isArchived,
+      // ✅ НОВОЕ (5/4-4): флаг «Дополнительные инструменты» (стандартный/
+      // продвинутый режим). Параметр `showAdvancedTools` добавлен в shell
+      // на шаге 6 — здесь передаётся `_showAdvancedTools` из state_mixin.
+      showAdvancedTools: _showAdvancedTools,
       searchQuery: _searchQuery,
       sort: _sort,
       viewMode: _viewMode,

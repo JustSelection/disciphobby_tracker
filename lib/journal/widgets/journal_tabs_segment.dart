@@ -12,6 +12,13 @@ import 'beta_badge.dart';
 /// открытых задач (`openTasksCount`). Если `openTasksCount == 0` или null —
 /// бейджа нет (не показываем «0»).
 ///
+/// ✅ ИЗМЕНЕНО (4/7): `showBeta` теперь по умолчанию `false` — beta-бейдж
+/// с таба «Журнал» снят (остаётся только на пункте настроек
+/// «Журнал → Дополнительные инструменты»). Вызовы в
+/// `active_object_screen.dart` и `summary_screen.dart` не передают
+/// `showBeta` явно — им автоматически приходит новый дефолт. Параметр
+/// сохранён для обратной совместимости (можно вернуть `showBeta: true`).
+///
 /// `firstLabel` — «Дневник» (активный объект) или «Итоги» (завершённый).
 ///
 /// `JournalTabsSegmentDelegate` — для `SliverPersistentHeader(pinned: true)`:
@@ -29,7 +36,8 @@ class JournalTabsSegment extends StatelessWidget {
   /// Null или 0 → бейдж не рисуется.
   final int? openTasksCount;
 
-  /// Показывать ли `BetaBadge` на «Журнал». По умолчанию true.
+  /// Показывать ли `BetaBadge` на «Журнал».
+  /// ✅ ИЗМЕНЕНО (4/7): дефолт `true` → `false` (бейдж снят с таба).
   final bool showBeta;
 
   const JournalTabsSegment({
@@ -38,7 +46,7 @@ class JournalTabsSegment extends StatelessWidget {
     required this.onChanged,
     required this.firstLabel,
     this.openTasksCount,
-    this.showBeta = true,
+    this.showBeta = false, // ✅ ИЗМЕНЕНО (4/7): было true
   });
 
   @override
@@ -102,6 +110,8 @@ class JournalTabsSegment extends StatelessWidget {
   }
 
   /// Бейдж + BetaBadge на табе «Журнал». Null — если ни одного нет.
+  /// ✅ При `showBeta == false` (новый дефолт) BetaBadge не рисуется,
+  /// но счётчик `openTasksCount` продолжает показываться, если он > 0.
   Widget? _journalExtras(ColorScheme cs) {
     final hasBeta = showBeta;
     final hasCount = openTasksCount != null && openTasksCount! > 0;
@@ -163,7 +173,7 @@ class JournalTabsSegmentDelegate extends SliverPersistentHeaderDelegate {
     required this.onChanged,
     required this.firstLabel,
     this.openTasksCount,
-    this.showBeta = true,
+    this.showBeta = false, // ✅ ИЗМЕНЕНО (4/7): было true
   });
 
   @override

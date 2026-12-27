@@ -3,7 +3,6 @@ import 'package:drift/drift.dart' as drift;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../database/app_database.dart';
-import '../main.dart';
 import '../multitasking/services/multitasking_service.dart';
 import '../utils/active_period_helper.dart';
 
