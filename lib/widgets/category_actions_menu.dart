@@ -7,10 +7,20 @@ import '../repositories/category_repository.dart';
 import 'edit_category_dialog.dart';
 
 /// Показывает нижнюю шторку с действиями для категории.
+///
+/// ✅ ИЗМЕНЕНО (4/6, drag-reorder категорий): добавлены опциональные
+/// [canReorder] и [onStartReorder]. Если `canReorder == true` и колбэк
+/// передан — показывается пункт «Переместить» (закрывает шторку и
+/// вызывает колбэк → grid переходит в reorder-режим). При `false`
+/// (дефолт) — пункт скрыт (для одной категории двигать некуда).
+/// Обратная совместимость: старые вызовы `showCategoryActionsSheet(
+/// context:, category:, onRefresh:)` работают без изменений.
 void showCategoryActionsSheet({
   required BuildContext context,
   required Category category,
   required VoidCallback onRefresh,
+  bool canReorder = false,
+  VoidCallback? onStartReorder,
 }) {
   HapticFeedback.selectionClick();
   showModalBottomSheet(
@@ -33,6 +43,19 @@ void showCategoryActionsSheet({
               }
             },
           ),
+          // ✅ НОВОЕ (4/6): пункт «Переместить» — только если есть что
+          // переставлять (canReorder == true) и передан колбэк.
+          if (canReorder && onStartReorder != null) ...[
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.drag_indicator),
+              title: const Text('Переместить'),
+              onTap: () {
+                Navigator.pop(ctx);
+                onStartReorder();
+              },
+            ),
+          ],
           const Divider(height: 1),
           ListTile(
             leading: const Icon(Icons.delete, color: Colors.red),

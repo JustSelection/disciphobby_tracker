@@ -20,6 +20,12 @@ class Categories extends Table {
   TextColumn get emoji => text()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+  // ✅ НОВОЕ (миграция 3 → 4): пользовательский порядок в сетке (drag-reorder).
+  // Дефолт 0 — для новых категорий (создаются с order = 0 → сортировка
+  // `order ASC, createdAt DESC` ставит их сверху — как раньше). После drag
+  // перезаписывается (0, 1, 2, …). Backfill не нужен: у всех после миграции
+  // order = 0 → порядок по createdAt DESC (как сейчас).
+  IntColumn get order => integer().withDefault(const Constant(0))();
 }
 
 class HobbyObjects extends Table {
@@ -105,12 +111,18 @@ class JournalNotes extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
-  // ✅ УВЕЛИЧЕНО: Версия схемы с 2 до 3 (Журнал: разделы + заметки)
+  // ✅ УВЕЛИЧЕНО: Версия схемы с 3 до 4 (миграция: categories.order)
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
-  // ✅ ИЗМЕНЕНО: добавлен блок from < 3. Ветка from < 2 не тронута.
-  // Миграция аддитивная: старые данные и таблицы не затрагиваются.
+  // ✅ ИЗМЕНЕНО (миграция 3 → 4): добавлен блок `from < 4`.
+  // Ветки `from < 2` и `from < 3` не тронуты. Миграция аддитивная:
+  // старая колонка не меняется, добавляется новая `order` с дефолтом 0.
+  // ✅ УПРОЩЕНО (без backfill): у всех категорий после миграции order = 0,
+  // сортировка в репо — `order ASC, createdAt DESC, id DESC` → порядок
+  // сохраняется (createdAt DESC, как сейчас). После drag — перезапись
+  // order (0, 1, 2, …) → порядок по order. Новая категория — order = 0
+  // (дефолт), createdAt = сейчас → сверху (как раньше).
   @override
   MigrationStrategy get migration {
     return MigrationStrategy(
@@ -126,6 +138,12 @@ class AppDatabase extends _$AppDatabase {
         if (from < 3) {
           await m.createTable(journalSections);
           await m.createTable(journalNotes);
+        }
+        // ✅ НОВОЕ (миграция 3 → 4): пользовательский порядок категорий.
+        // Только addColumn с дефолтом 0 — без backfill (сортировка в репо
+        // сохранит текущий порядок через createdAt DESC при равных order).
+        if (from < 4) {
+          await m.addColumn(categories, categories.order);
         }
       },
     );

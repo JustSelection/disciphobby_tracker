@@ -22,8 +22,11 @@ late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>('crea
 static const VerificationMeta _updatedAtMeta = const VerificationMeta('updatedAt');
 @override
 late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>('updated_at', aliasedName, false, type: DriftSqlType.dateTime, requiredDuringInsert: false, defaultValue: currentDateAndTime);
+static const VerificationMeta _orderMeta = const VerificationMeta('order');
 @override
-List<GeneratedColumn> get $columns => [id, name, emoji, createdAt, updatedAt];
+late final GeneratedColumn<int> order = GeneratedColumn<int>('order', aliasedName, false, type: DriftSqlType.int, requiredDuringInsert: false, defaultValue: const Constant(0));
+@override
+List<GeneratedColumn> get $columns => [id, name, emoji, createdAt, updatedAt, order];
 @override
 String get aliasedName => _alias ?? actualTableName;
 @override
@@ -44,12 +47,13 @@ context.missing(_emojiMeta);
 }
 if (data.containsKey('created_at')) {
 context.handle(_createdAtMeta, createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));}if (data.containsKey('updated_at')) {
-context.handle(_updatedAtMeta, updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));}return context;
+context.handle(_updatedAtMeta, updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));}if (data.containsKey('order')) {
+context.handle(_orderMeta, order.isAcceptableOrUnknown(data['order']!, _orderMeta));}return context;
 }
 @override
 Set<GeneratedColumn> get $primaryKey => {id};
 @override Category map(Map<String, dynamic> data, {String? tablePrefix})  {
-final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';return Category(id: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}id'])!, name: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}name'])!, emoji: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}emoji'])!, createdAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!, updatedAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!, );
+final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';return Category(id: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}id'])!, name: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}name'])!, emoji: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}emoji'])!, createdAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!, updatedAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!, order: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}order'])!, );
 }
 @override
 $CategoriesTable createAlias(String alias) {
@@ -60,50 +64,54 @@ final String name;
 final String emoji;
 final DateTime createdAt;
 final DateTime updatedAt;
-const Category({required this.id, required this.name, required this.emoji, required this.createdAt, required this.updatedAt});@override
+final int order;
+const Category({required this.id, required this.name, required this.emoji, required this.createdAt, required this.updatedAt, required this.order});@override
 Map<String, Expression> toColumns(bool nullToAbsent) {
 final map = <String, Expression> {};map['id'] = Variable<int>(id);
 map['name'] = Variable<String>(name);
 map['emoji'] = Variable<String>(emoji);
 map['created_at'] = Variable<DateTime>(createdAt);
 map['updated_at'] = Variable<DateTime>(updatedAt);
+map['order'] = Variable<int>(order);
 return map; 
 }
 CategoriesCompanion toCompanion(bool nullToAbsent) {
-return CategoriesCompanion(id: Value(id),name: Value(name),emoji: Value(emoji),createdAt: Value(createdAt),updatedAt: Value(updatedAt),);
+return CategoriesCompanion(id: Value(id),name: Value(name),emoji: Value(emoji),createdAt: Value(createdAt),updatedAt: Value(updatedAt),order: Value(order),);
 }
 factory Category.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
 serializer ??= driftRuntimeOptions.defaultSerializer;
-return Category(id: serializer.fromJson<int>(json['id']),name: serializer.fromJson<String>(json['name']),emoji: serializer.fromJson<String>(json['emoji']),createdAt: serializer.fromJson<DateTime>(json['createdAt']),updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),);}
+return Category(id: serializer.fromJson<int>(json['id']),name: serializer.fromJson<String>(json['name']),emoji: serializer.fromJson<String>(json['emoji']),createdAt: serializer.fromJson<DateTime>(json['createdAt']),updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),order: serializer.fromJson<int>(json['order']),);}
 @override Map<String, dynamic> toJson({ValueSerializer? serializer}) {
 serializer ??= driftRuntimeOptions.defaultSerializer;
 return <String, dynamic>{
-'id': serializer.toJson<int>(id),'name': serializer.toJson<String>(name),'emoji': serializer.toJson<String>(emoji),'createdAt': serializer.toJson<DateTime>(createdAt),'updatedAt': serializer.toJson<DateTime>(updatedAt),};}Category copyWith({int? id,String? name,String? emoji,DateTime? createdAt,DateTime? updatedAt}) => Category(id: id ?? this.id,name: name ?? this.name,emoji: emoji ?? this.emoji,createdAt: createdAt ?? this.createdAt,updatedAt: updatedAt ?? this.updatedAt,);Category copyWithCompanion(CategoriesCompanion data) {
+'id': serializer.toJson<int>(id),'name': serializer.toJson<String>(name),'emoji': serializer.toJson<String>(emoji),'createdAt': serializer.toJson<DateTime>(createdAt),'updatedAt': serializer.toJson<DateTime>(updatedAt),'order': serializer.toJson<int>(order),};}Category copyWith({int? id,String? name,String? emoji,DateTime? createdAt,DateTime? updatedAt,int? order}) => Category(id: id ?? this.id,name: name ?? this.name,emoji: emoji ?? this.emoji,createdAt: createdAt ?? this.createdAt,updatedAt: updatedAt ?? this.updatedAt,order: order ?? this.order,);Category copyWithCompanion(CategoriesCompanion data) {
 return Category(
-id: data.id.present ? data.id.value : this.id,name: data.name.present ? data.name.value : this.name,emoji: data.emoji.present ? data.emoji.value : this.emoji,createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,);
+id: data.id.present ? data.id.value : this.id,name: data.name.present ? data.name.value : this.name,emoji: data.emoji.present ? data.emoji.value : this.emoji,createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,order: data.order.present ? data.order.value : this.order,);
 }
 @override
-String toString() {return (StringBuffer('Category(')..write('id: $id, ')..write('name: $name, ')..write('emoji: $emoji, ')..write('createdAt: $createdAt, ')..write('updatedAt: $updatedAt')..write(')')).toString();}
+String toString() {return (StringBuffer('Category(')..write('id: $id, ')..write('name: $name, ')..write('emoji: $emoji, ')..write('createdAt: $createdAt, ')..write('updatedAt: $updatedAt, ')..write('order: $order')..write(')')).toString();}
 @override
- int get hashCode => Object.hash(id, name, emoji, createdAt, updatedAt);@override
-bool operator ==(Object other) => identical(this, other) || (other is Category && other.id == this.id && other.name == this.name && other.emoji == this.emoji && other.createdAt == this.createdAt && other.updatedAt == this.updatedAt);
+ int get hashCode => Object.hash(id, name, emoji, createdAt, updatedAt, order);@override
+bool operator ==(Object other) => identical(this, other) || (other is Category && other.id == this.id && other.name == this.name && other.emoji == this.emoji && other.createdAt == this.createdAt && other.updatedAt == this.updatedAt && other.order == this.order);
 }class CategoriesCompanion extends UpdateCompanion<Category> {
 final Value<int> id;
 final Value<String> name;
 final Value<String> emoji;
 final Value<DateTime> createdAt;
 final Value<DateTime> updatedAt;
-const CategoriesCompanion({this.id = const Value.absent(),this.name = const Value.absent(),this.emoji = const Value.absent(),this.createdAt = const Value.absent(),this.updatedAt = const Value.absent(),});
-CategoriesCompanion.insert({this.id = const Value.absent(),required String name,required String emoji,this.createdAt = const Value.absent(),this.updatedAt = const Value.absent(),}): name = Value(name), emoji = Value(emoji);
+final Value<int> order;
+const CategoriesCompanion({this.id = const Value.absent(),this.name = const Value.absent(),this.emoji = const Value.absent(),this.createdAt = const Value.absent(),this.updatedAt = const Value.absent(),this.order = const Value.absent(),});
+CategoriesCompanion.insert({this.id = const Value.absent(),required String name,required String emoji,this.createdAt = const Value.absent(),this.updatedAt = const Value.absent(),this.order = const Value.absent(),}): name = Value(name), emoji = Value(emoji);
 static Insertable<Category> custom({Expression<int>? id, 
 Expression<String>? name, 
 Expression<String>? emoji, 
 Expression<DateTime>? createdAt, 
 Expression<DateTime>? updatedAt, 
+Expression<int>? order, 
 }) {
-return RawValuesInsertable({if (id != null)'id': id,if (name != null)'name': name,if (emoji != null)'emoji': emoji,if (createdAt != null)'created_at': createdAt,if (updatedAt != null)'updated_at': updatedAt,});
-}CategoriesCompanion copyWith({Value<int>? id, Value<String>? name, Value<String>? emoji, Value<DateTime>? createdAt, Value<DateTime>? updatedAt}) {
-return CategoriesCompanion(id: id ?? this.id,name: name ?? this.name,emoji: emoji ?? this.emoji,createdAt: createdAt ?? this.createdAt,updatedAt: updatedAt ?? this.updatedAt,);
+return RawValuesInsertable({if (id != null)'id': id,if (name != null)'name': name,if (emoji != null)'emoji': emoji,if (createdAt != null)'created_at': createdAt,if (updatedAt != null)'updated_at': updatedAt,if (order != null)'order': order,});
+}CategoriesCompanion copyWith({Value<int>? id, Value<String>? name, Value<String>? emoji, Value<DateTime>? createdAt, Value<DateTime>? updatedAt, Value<int>? order}) {
+return CategoriesCompanion(id: id ?? this.id,name: name ?? this.name,emoji: emoji ?? this.emoji,createdAt: createdAt ?? this.createdAt,updatedAt: updatedAt ?? this.updatedAt,order: order ?? this.order,);
 }
 @override
 Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -117,10 +125,12 @@ if (createdAt.present) {
 map['created_at'] = Variable<DateTime>(createdAt.value);}
 if (updatedAt.present) {
 map['updated_at'] = Variable<DateTime>(updatedAt.value);}
+if (order.present) {
+map['order'] = Variable<int>(order.value);}
 return map; 
 }
 @override
-String toString() {return (StringBuffer('CategoriesCompanion(')..write('id: $id, ')..write('name: $name, ')..write('emoji: $emoji, ')..write('createdAt: $createdAt, ')..write('updatedAt: $updatedAt')..write(')')).toString();}
+String toString() {return (StringBuffer('CategoriesCompanion(')..write('id: $id, ')..write('name: $name, ')..write('emoji: $emoji, ')..write('createdAt: $createdAt, ')..write('updatedAt: $updatedAt, ')..write('order: $order')..write(')')).toString();}
 }
 class $HobbyObjectsTable extends HobbyObjects with TableInfo<$HobbyObjectsTable, HobbyObject>{
 @override final GeneratedDatabase attachedDatabase;
@@ -813,8 +823,8 @@ Iterable<TableInfo<Table, Object?>> get allTables => allSchemaEntities.whereType
 @override
 List<DatabaseSchemaEntity> get allSchemaEntities => [categories, hobbyObjects, notes, journalSections, journalNotes];
 }
-typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({Value<int> id,required String name,required String emoji,Value<DateTime> createdAt,Value<DateTime> updatedAt,});
-typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({Value<int> id,Value<String> name,Value<String> emoji,Value<DateTime> createdAt,Value<DateTime> updatedAt,});
+typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({Value<int> id,required String name,required String emoji,Value<DateTime> createdAt,Value<DateTime> updatedAt,Value<int> order,});
+typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({Value<int> id,Value<String> name,Value<String> emoji,Value<DateTime> createdAt,Value<DateTime> updatedAt,Value<int> order,});
 class $$CategoriesTableFilterComposer extends Composer<
         _$AppDatabase,
         $CategoriesTable> {
@@ -847,6 +857,11 @@ ColumnFilters<DateTime> get createdAt => $composableBuilder(
       
 ColumnFilters<DateTime> get updatedAt => $composableBuilder(
       column: $table.updatedAt,
+      builder: (column) => 
+      ColumnFilters(column));
+      
+ColumnFilters<int> get order => $composableBuilder(
+      column: $table.order,
       builder: (column) => 
       ColumnFilters(column));
       
@@ -886,6 +901,11 @@ ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
       builder: (column) => 
       ColumnOrderings(column));
       
+ColumnOrderings<int> get order => $composableBuilder(
+      column: $table.order,
+      builder: (column) => 
+      ColumnOrderings(column));
+      
         }
       class $$CategoriesTableAnnotationComposer extends Composer<
         _$AppDatabase,
@@ -917,6 +937,10 @@ GeneratedColumn<DateTime> get updatedAt => $composableBuilder(
       column: $table.updatedAt,
       builder: (column) => column);
       
+GeneratedColumn<int> get order => $composableBuilder(
+      column: $table.order,
+      builder: (column) => column);
+      
         }
       class $$CategoriesTableTableManager extends RootTableManager    <_$AppDatabase,
     $CategoriesTable,
@@ -937,8 +961,8 @@ GeneratedColumn<DateTime> get updatedAt => $composableBuilder(
         createFilteringComposer: () => $$CategoriesTableFilterComposer($db: db,$table:table),
         createOrderingComposer: () => $$CategoriesTableOrderingComposer($db: db,$table:table),
         createComputedFieldComposer: () => $$CategoriesTableAnnotationComposer($db: db,$table:table),
-        updateCompanionCallback: ({Value<int> id = const Value.absent(),Value<String> name = const Value.absent(),Value<String> emoji = const Value.absent(),Value<DateTime> createdAt = const Value.absent(),Value<DateTime> updatedAt = const Value.absent(),})=> CategoriesCompanion(id: id,name: name,emoji: emoji,createdAt: createdAt,updatedAt: updatedAt,),
-        createCompanionCallback: ({Value<int> id = const Value.absent(),required String name,required String emoji,Value<DateTime> createdAt = const Value.absent(),Value<DateTime> updatedAt = const Value.absent(),})=> CategoriesCompanion.insert(id: id,name: name,emoji: emoji,createdAt: createdAt,updatedAt: updatedAt,),
+        updateCompanionCallback: ({Value<int> id = const Value.absent(),Value<String> name = const Value.absent(),Value<String> emoji = const Value.absent(),Value<DateTime> createdAt = const Value.absent(),Value<DateTime> updatedAt = const Value.absent(),Value<int> order = const Value.absent(),})=> CategoriesCompanion(id: id,name: name,emoji: emoji,createdAt: createdAt,updatedAt: updatedAt,order: order,),
+        createCompanionCallback: ({Value<int> id = const Value.absent(),required String name,required String emoji,Value<DateTime> createdAt = const Value.absent(),Value<DateTime> updatedAt = const Value.absent(),Value<int> order = const Value.absent(),})=> CategoriesCompanion.insert(id: id,name: name,emoji: emoji,createdAt: createdAt,updatedAt: updatedAt,order: order,),
         withReferenceMapper: (p0) => p0
               .map(
                   (e) =>
