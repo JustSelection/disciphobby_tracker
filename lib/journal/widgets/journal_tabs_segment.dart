@@ -138,6 +138,17 @@ class JournalTabsSegment extends StatelessWidget {
 /// Высота фиксированная: 56 (padding 8+8 + minHeight таба 40).
 /// `Material` с `elevation: overlapsContent ? 2 : 0` — при скролле
 /// контент уезжает под сегмент, и нужна подложка, чтобы не просвечивало.
+///
+/// ✅ ИЗМЕНЕНО (фикс бага 2): в тёмной теме вокруг сегмента был чёрный
+/// прямоугольный фон. Причина: `Material(color: colorScheme.surface)`
+/// даёт другой оттенок, чем фон экрана (`scaffoldBackgroundColor`).
+/// Фикс:
+/// - когда не перекрывает контент — `Colors.transparent` (не рисуем
+///   фон вообще — сегмент сидит прямо на фоне экрана);
+/// - когда перекрывает — `scaffoldBackgroundColor` (совпадает с фоном);
+/// - `surfaceTintColor: Colors.transparent` — отключаем M3 tonal overlay
+///   (иначе при `elevation > 0` Material всё равно подкрашивает поверхность
+///   цветом `colorScheme.surfaceTint`).
 class JournalTabsSegmentDelegate extends SliverPersistentHeaderDelegate {
   final int selectedTab;
   final ValueChanged<int> onChanged;
@@ -166,9 +177,17 @@ class JournalTabsSegmentDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
+    final theme = Theme.of(context);
+    // ✅ ИЗМЕНЕНО (фикс бага 2): фон сегмента — как у экрана.
+    //   - не перекрывает: прозрачный (не рисуем ничего);
+    //   - перекрывает: scaffoldBackgroundColor (совпадает с фоном);
+    //   - surfaceTintColor: transparent — отключаем M3 tonal overlay.
     return Material(
-      color: Theme.of(context).colorScheme.surface,
+      color: overlapsContent
+          ? theme.scaffoldBackgroundColor
+          : Colors.transparent,
       elevation: overlapsContent ? 2 : 0,
+      surfaceTintColor: Colors.transparent,
       child: JournalTabsSegment(
         selectedTab: selectedTab,
         onChanged: onChanged,
